@@ -7,12 +7,24 @@ use axum::{
     http::{HeaderMap, Method, Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use lamsid_api::{AppState, accounts::upsert_super_admin, app, storage::AudioStore};
+use std::sync::LazyLock;
+
+use lamsid_api::{
+    AppState,
+    accounts::{new_session_token, upsert_super_admin},
+    app,
+    storage::AudioStore,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-pub const PASSWORD: &str = "correct horse battery staple";
+/// Every account's password, drawn at run time.
+pub static PASSWORD: LazyLock<String> = LazyLock::new(new_password);
+
+pub fn new_password() -> String {
+    new_session_token().unwrap()
+}
 pub const SUPER_ADMIN_EMAIL: &str = "root@example.org";
 
 pub struct TestApp {
@@ -107,7 +119,10 @@ impl TestApp {
     pub async fn user(&self, email: &str) -> Client<'_> {
         let reply = self
             .anonymous()
-            .post("/v1/users", json!({ "email": email, "password": PASSWORD }))
+            .post(
+                "/v1/users",
+                json!({ "email": email, "password": *PASSWORD }),
+            )
             .await;
         reply.expect(StatusCode::CREATED);
         self.with_cookie(&reply.session_cookie().unwrap())
@@ -126,14 +141,14 @@ impl TestApp {
 
     /// Sets the `super_admin` as the configuration does, and signs them in.
     pub async fn super_admin(&self) -> Client<'_> {
-        upsert_super_admin(&self.pool, SUPER_ADMIN_EMAIL, PASSWORD)
+        upsert_super_admin(&self.pool, SUPER_ADMIN_EMAIL, &PASSWORD)
             .await
             .unwrap();
         let reply = self
             .anonymous()
             .post(
                 "/v1/sessions",
-                json!({ "email": SUPER_ADMIN_EMAIL, "password": PASSWORD }),
+                json!({ "email": SUPER_ADMIN_EMAIL, "password": *PASSWORD }),
             )
             .await;
         reply.expect(StatusCode::CREATED);

@@ -5,7 +5,7 @@ use lamsid_api::accounts::upsert_super_admin;
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::support::{PASSWORD, SUPER_ADMIN_EMAIL, TestApp};
+use crate::support::{PASSWORD, SUPER_ADMIN_EMAIL, TestApp, new_password};
 
 #[sqlx::test]
 async fn signs_up_into_a_session(pool: PgPool) {
@@ -14,7 +14,7 @@ async fn signs_up_into_a_session(pool: PgPool) {
         .anonymous()
         .post(
             "/v1/users",
-            json!({ "email": "Amine@Example.org", "password": PASSWORD }),
+            json!({ "email": "Amine@Example.org", "password": *PASSWORD }),
         )
         .await;
     reply.expect(StatusCode::CREATED);
@@ -43,7 +43,7 @@ async fn refuses_an_email_already_registered_in_any_case(pool: PgPool) {
         .anonymous()
         .post(
             "/v1/users",
-            json!({ "email": "AMINE@example.org", "password": PASSWORD }),
+            json!({ "email": "AMINE@example.org", "password": *PASSWORD }),
         )
         .await;
     reply.expect(StatusCode::CONFLICT);
@@ -77,7 +77,7 @@ async fn signs_in_with_the_right_password_only(pool: PgPool) {
         .anonymous()
         .post(
             "/v1/sessions",
-            json!({ "email": "Amine@example.org", "password": PASSWORD }),
+            json!({ "email": "Amine@example.org", "password": *PASSWORD }),
         )
         .await;
     reply.expect(StatusCode::CREATED);
@@ -87,8 +87,8 @@ async fn signs_in_with_the_right_password_only(pool: PgPool) {
     assert!(reply.session_cookie().is_some());
 
     for (email, password) in [
-        ("amine@example.org", "not the password"),
-        ("nobody@example.org", PASSWORD),
+        ("amine@example.org", new_password()),
+        ("nobody@example.org", PASSWORD.clone()),
     ] {
         let reply = app
             .anonymous()
@@ -187,7 +187,7 @@ async fn keeps_authoring_and_user_management_to_their_roles(pool: PgPool) {
 async fn sets_the_super_admin_from_the_configuration(pool: PgPool) {
     let app = TestApp::new(pool);
     let former = app.user("former@example.org").await;
-    upsert_super_admin(&app.pool, "former@example.org", PASSWORD)
+    upsert_super_admin(&app.pool, "former@example.org", &PASSWORD)
         .await
         .unwrap();
     assert_eq!(
@@ -199,7 +199,8 @@ async fn sets_the_super_admin_from_the_configuration(pool: PgPool) {
     assert_eq!(root.get("/v1/users/me").await.json()["role"], "super_admin");
     assert_eq!(former.get("/v1/users/me").await.json()["role"], "admin");
 
-    upsert_super_admin(&app.pool, SUPER_ADMIN_EMAIL, "another password")
+    let another = new_password();
+    upsert_super_admin(&app.pool, SUPER_ADMIN_EMAIL, &another)
         .await
         .unwrap();
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE role = 'super_admin'")
@@ -210,12 +211,12 @@ async fn sets_the_super_admin_from_the_configuration(pool: PgPool) {
     app.anonymous()
         .post(
             "/v1/sessions",
-            json!({ "email": SUPER_ADMIN_EMAIL, "password": "another password" }),
+            json!({ "email": SUPER_ADMIN_EMAIL, "password": another }),
         )
         .await
         .expect(StatusCode::CREATED);
     assert!(
-        upsert_super_admin(&app.pool, "x@example.org", "short")
+        upsert_super_admin(&app.pool, "x@example.org", &new_password()[..7])
             .await
             .is_err()
     );

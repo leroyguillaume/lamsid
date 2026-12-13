@@ -144,28 +144,37 @@ pub async fn upsert_super_admin(pool: &PgPool, email: &str, password: &str) -> a
 mod tests {
     use super::*;
 
+    fn random_password() -> String {
+        new_session_token().unwrap()
+    }
+
     #[tokio::test]
     async fn accepts_the_right_password_only() {
-        let hash = hash_password("correct horse".to_owned()).await.unwrap();
+        let password = random_password();
+        let hash = hash_password(password.clone()).await.unwrap();
         assert!(hash.starts_with("$argon2id$"));
-        let check = |password: &str| check_password(password.to_owned(), Some(hash.clone()));
-        assert_eq!(check("correct horse").await.unwrap(), PasswordCheck::Right);
-        assert_eq!(check("wrong horse").await.unwrap(), PasswordCheck::Wrong);
+        let check = |password: String| check_password(password, Some(hash.clone()));
+        assert_eq!(check(password).await.unwrap(), PasswordCheck::Right);
+        assert_eq!(
+            check(random_password()).await.unwrap(),
+            PasswordCheck::Wrong
+        );
     }
 
     #[tokio::test]
     async fn refuses_any_password_without_an_account() {
-        let check = check_password("no account has this password".to_owned(), None);
+        let check = check_password(random_password(), None);
         assert_eq!(check.await.unwrap(), PasswordCheck::Wrong);
     }
 
     #[tokio::test]
     async fn flags_a_hash_made_with_weaker_parameters() {
+        let password = random_password();
         let weak = Argon2::from(Params::new(8 * 1024, 1, 1, None).unwrap())
-            .hash_password(b"correct horse")
+            .hash_password(password.as_bytes())
             .unwrap()
             .to_string();
-        let check = check_password("correct horse".to_owned(), Some(weak));
+        let check = check_password(password, Some(weak));
         assert_eq!(check.await.unwrap(), PasswordCheck::RightButOutdated);
     }
 
