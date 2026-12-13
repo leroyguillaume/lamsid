@@ -3,6 +3,7 @@
 	"files": {
 		"includes": [
 			"src/**",
+			"e2e/**",
 			"!src/api/schema.d.ts",
 			"!src/api/openapi.json",
 			"*.json",

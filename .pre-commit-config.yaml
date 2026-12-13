@@ -11,6 +11,9 @@ repos:
       - id: check-yaml
         args:
           - --allow-multiple-documents
+        # Compose's !reset and !override tags are unknown to its loader;
+        # yamllint still checks the file.
+        exclude: ^lamsid-web/e2e/docker-compose\.yaml$
       - id: check-toml
       - id: check-json
         # tsconfig files are JSONC (comments, trailing commas).
