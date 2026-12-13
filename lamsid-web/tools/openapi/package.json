@@ -1,0 +1,10 @@
+{
+	"name": "lamsid-web-openapi",
+	"private": true,
+	"license": "Apache-2.0",
+	"description": "Generates the web app's API types from the OpenAPI document; kept apart because openapi-typescript needs the TypeScript 5 compiler API.",
+	"devDependencies": {
+		"openapi-typescript": "7.13.0",
+		"typescript": "5.9.3"
+	}
+}

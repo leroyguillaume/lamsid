@@ -83,7 +83,7 @@ task test:api -- --test api serves_the_openapi_document
 ```
 
 ```sh
-task test:web -- home
+task test:web -- quiz
 ```
 
 - **API integration tests** in [lamsid-api/tests/](lamsid-api/tests/) drive the HTTP router
@@ -106,6 +106,26 @@ task coverage
 It needs the same PostgreSQL as `task test`. `task coverage:api` and `task coverage:web` measure one
 side each, and `task coverage:summary` prints the figures of the last run again. The HTML reports
 land in `target/llvm-cov/html/` and `lamsid-web/coverage/`.
+
+### API types in the web app
+
+The web app's request and response types,
+[lamsid-web/src/api/schema.d.ts](lamsid-web/src/api/schema.d.ts), are generated from
+[lamsid-web/src/api/openapi.json](lamsid-web/src/api/openapi.json), the API's OpenAPI document,
+and never edited by hand. After a change to the API contract, with that API running locally:
+
+```sh
+task api:types
+```
+
+It fetches the document from `http://localhost:3200/openapi.json` (`OPENAPI_URL` to read another),
+then regenerates the types; `task api:types -- --offline` only regenerates them from the committed
+document. The generator, with the TypeScript 5 it needs, is installed in
+[lamsid-web/tools/openapi/](lamsid-web/tools/openapi/) on its first run. Commit both files.
+
+The web tests answer through [MSW](https://mswjs.io/), with an in-memory API typed from the same
+schema, [lamsid-web/src/test/fakeApi.ts](lamsid-web/src/test/fakeApi.ts): a contract change that
+breaks it fails `tsc`.
 
 ## Pre-commit hooks
 

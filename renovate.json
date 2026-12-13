@@ -241,6 +241,19 @@
       "groupName": "i18next"
     },
     {
+      "description": "openapi-typescript drives the TypeScript 5 compiler API, which TypeScript 7 no longer ships: its own TypeScript stays on 5 until it supports a later major",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "lamsid-web/tools/openapi/package.json"
+      ],
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<6"
+    },
+    {
       "description": "The Alpine packages pinned in the web image move together: busybox, busybox-binsh and ssl_client, then libcrypto3 and libssl3, are built from one source package each",
       "matchDatasources": [
         "repology"

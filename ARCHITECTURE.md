@@ -60,6 +60,26 @@ Web App: the manifest and a Workbox service worker are generated at build time
 ([lamsid-web/pwa.config.ts](lamsid-web/pwa.config.ts)), and the favicon and PNG icons are rendered
 from [lamsid-web/public/logo.svg](lamsid-web/public/logo.svg) during the same build.
 
+Inside [lamsid-web/src/](lamsid-web/src/):
+
+- [api/](lamsid-web/src/api/) is the typed client: `openapi-fetch` over `schema.d.ts`, which is
+  generated from `openapi.json`, the API's OpenAPI document as the web app last read it. Every
+  request and response type comes from there.
+- [session/](lamsid-web/src/session/) holds the signed-in user and the route guards: a signed-out
+  visitor is sent to `/sign-in`, and `/admin` opens from the `admin` role up. The last user is kept
+  in `localStorage`, so the app opens offline on that account.
+- [learning/](lamsid-web/src/learning/) is the pure logic of the
+  [learning rules](#learning-rules) as the device applies them: unlocking, shuffling, scoring, and
+  the XP, streak and badges pending attempts earn.
+- [offline/](lamsid-web/src/offline/) owns the IndexedDB database: downloaded packages and their
+  audios, the queue of attempts, and the last API answers, which the pages fall back on offline.
+- [data/](lamsid-web/src/data/) is what the pages read: the API first, then the downloaded
+  package or the last answer when the network is out.
+- [pages/](lamsid-web/src/pages/) and [components/](lamsid-web/src/components/) are the screens,
+  laid out from [styles/tokens.css](lamsid-web/src/styles/tokens.css). The Nunito, Amiri and Amiri
+  Quran fonts are bundled from `@fontsource` packages, so Arabic text renders with its harakat
+  offline too.
+
 ### PostgreSQL
 
 The store of the API's data, owned by `lamsid-api` through its migrations.
@@ -204,6 +224,20 @@ network, and the service worker caches no runtime request.
 An API call from the browser goes to `/api/…` on the page's own origin; nginx strips the prefix and
 forwards it to `lamsid-api`.
 
+A quiz: the client draws a new order of questions and choices, scores the answers, and writes the
+attempt, with an id it generates, to its IndexedDB queue before sending anything. The end screen
+computes the XP, the badges and the unlocked sections from the queue and the last known progress,
+since the API answers a batch with each attempt's outcome only. The queue is sent whenever the app
+starts, the network returns or an attempt is added; an attempt leaves it once the API reports it
+`recorded` or `section_not_found`, and a batch the API rejects as invalid is dropped, so that it
+cannot block the ones behind it. Until then, every progress the app shows counts the queued
+attempts.
+
+Downloading a course stores its package and the audios it lists, fetching only those not already
+stored and deleting those it no longer lists. A course whose `packageVersion` differs from the
+stored package's `version` shows that an update is available; lessons and quizzes read the stored
+package whenever the API cannot be reached, and audios play from it.
+
 ## Design decisions
 
 - **One origin for the web app and the API.** nginx serves both, so the browser makes no
@@ -223,10 +257,20 @@ forwards it to `lamsid-api`.
 - **The logo is the source of every icon.** The SVG is the logo's only file; the favicon and the
   PNG icons, maskable and Apple touch icons included, are rendered from it at build time, so no
   raster is committed and none can drift from it.
-
 - **The audio store is a trait object.** Handlers reach the bucket through `object_store`'s
   `ObjectStore` trait, so the integration tests swap S3 for its in-memory store and need only
   PostgreSQL; the price is that the S3 client itself runs only against a real store.
+- **Offline data lives in IndexedDB, not in the service worker.** The app reads a downloaded
+  package itself, so it knows what is on the device, how large it is and whether it is outdated,
+  and the service worker keeps routing nothing but the app shell. Signing out clears the database;
+  it needs the network, since the session cookie would otherwise outlive the local sign-out.
+- **The web app's API types are generated, never written.** A contract change reaches the client
+  through a regenerated `schema.d.ts`, and the type checker then points at every place it breaks.
+  The generator needs the TypeScript 5 compiler API, which the native TypeScript compiler of the
+  app does not provide, so it lives in a package of its own,
+  [lamsid-web/tools/openapi/](lamsid-web/tools/openapi/).
+- **Locking is a client concern.** The API serves every section, and the package holds the whole
+  course; the client hides what the [unlocking rule](#learning-rules) keeps closed.
 - **Admins and users read the same resources.** A course, a section or a lesson has one
   representation, correct answers included, since the client needs them to score; the role only
   decides which courses are visible. Authoring adds write operations, never a second model.
@@ -239,6 +283,8 @@ forwards it to `lamsid-api`.
 - Only `lamsid-api` connects to PostgreSQL, and only its migrations change the schema.
 - No string shown to a user is written outside [lamsid-web/src/i18n/](lamsid-web/src/i18n/).
 - The service worker never answers `/api/…` or `/healthz`.
+- An attempt is in the client's queue before it is sent, and leaves it only once the API has
+  answered for it.
 - Both images run as the non-root user 65532.
 
 ## Limitations

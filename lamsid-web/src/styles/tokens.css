@@ -1,0 +1,55 @@
+:root {
+	--color-primary: #0b5d46;
+	--color-primary-soft: #ddefe8;
+	--color-on-primary: #ffffff;
+	--color-background: #f4f6f2;
+	--color-surface: #ffffff;
+	--color-surface-muted: #e9eeea;
+	--color-text: #17251f;
+	--color-text-muted: #52615a;
+	--color-line: #dce3dd;
+	--color-amber: #f2b33d;
+	--color-amber-soft: #fcefd2;
+	--color-amber-text: #6b4a00;
+	--color-wrong: #a34a0a;
+	--color-wrong-soft: #fce9da;
+
+	--font-latin:
+		"Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-arabic: "Amiri", "Noto Naskh Arabic", serif;
+	--font-quran: "Amiri Quran", "Amiri", serif;
+
+	--text-sm: 0.8125rem;
+	--text-md: 1rem;
+	--text-lg: 1.375rem;
+	--text-xl: 1.75rem;
+	--text-2xl: 2.5rem;
+
+	--weight-regular: 400;
+	--weight-bold: 700;
+	--weight-black: 800;
+
+	--arabic-sm: 1.25rem;
+	--arabic-md: 1.625rem;
+	--arabic-lg: 2.5rem;
+	--arabic-display: 6rem;
+
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 48px;
+
+	--radius-md: 16px;
+	--radius-lg: 24px;
+	--radius-pill: 999px;
+	--shadow-card: 0 1px 2px rgb(23 37 31 / 6%), 0 6px 20px rgb(23 37 31 / 7%);
+	--shadow-float: 0 8px 28px rgb(23 37 31 / 14%);
+
+	--touch: 44px;
+	--button-height: 52px;
+	--column: 40rem;
+	--nav-height: 60px;
+}

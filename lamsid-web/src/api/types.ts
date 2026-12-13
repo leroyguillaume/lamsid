@@ -1,0 +1,30 @@
+import type { components } from "@/api/schema";
+
+type Schemas = components["schemas"];
+
+export type User = Schemas["UserResponse"];
+export type Role = Schemas["Role"];
+export type SessionResponse = Schemas["SessionResponse"];
+export type Course = Schemas["CourseResponse"];
+export type CourseKind = Schemas["CourseKind"];
+export type CourseDetail = Schemas["CourseDetailResponse"];
+export type SectionOutline = Schemas["SectionOutlineResponse"];
+export type Section = Schemas["SectionResponse"];
+export type LessonOutline = Schemas["LessonOutlineResponse"];
+export type Lesson = Schemas["LessonResponse"];
+export type LessonElement = Schemas["ElementResponse"];
+export type Audio = Schemas["AudioResponse"];
+export type Question = Schemas["QuestionResponse"];
+export type QuestionKind = Schemas["QuestionKind"];
+export type Choice = Schemas["QuestionChoiceResponse"];
+export type CoursePackage = Schemas["CoursePackageResponse"];
+export type PackageSection = Schemas["PackageSectionResponse"];
+export type Enrollment = Schemas["EnrollmentResponse"];
+export type SectionProgress = Schemas["SectionProgressResponse"];
+export type Gamification = Schemas["GamificationResponse"];
+export type Badge = Schemas["Badge"];
+export type BadgeAward = Schemas["BadgeResponse"];
+export type Streak = Schemas["StreakResponse"];
+export type QuizAttempt = Schemas["QuizAttemptRequest"];
+export type QuizAttemptResult = Schemas["QuizAttemptResultResponse"];
+export type ProblemCode = Schemas["ProblemCode"];
