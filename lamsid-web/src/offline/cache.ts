@@ -18,6 +18,10 @@ export async function writeCache<T>(key: string, value: T): Promise<void> {
 	});
 }
 
+export async function forgetCache(key: string): Promise<void> {
+	await (await db()).delete("cache", key);
+}
+
 export const cacheKeys = {
 	courses: "courses",
 	enrollments: "enrollments",

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { fr } from "@/i18n/fr";
 import { localDate } from "@/learning/dates";
 import { enqueueAttempt, pendingAttempts } from "@/offline/attempts";
+import { downloadCourse, getPackage } from "@/offline/packages";
 import { alphabetCourse, darijaCourse } from "@/test/fixtures";
 import { publish, renderApp, signedIn } from "@/test/render";
 import { fakeApi, server } from "@/test/server";
@@ -149,5 +150,27 @@ describe("downloads", () => {
 				screen.getAllByRole("button", { name: fr.offline.downloadShort }),
 			).toHaveLength(2),
 		);
+	});
+
+	it("removes from the device a downloaded course that was deleted", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const deleted = alphabetCourse();
+		const kept = darijaCourse();
+		publish(fake, deleted, kept);
+		await downloadCourse(deleted.course.id);
+		await downloadCourse(kept.course.id);
+		fake.courses = fake.courses.filter((c) => c !== deleted);
+
+		renderApp("/downloads");
+
+		await waitFor(() =>
+			expect(
+				screen
+					.getAllByRole("listitem")
+					.map((row) => within(row).getByRole("heading").textContent),
+			).toEqual(["Darija algérienne"]),
+		);
+		expect(await getPackage(deleted.course.id)).toBeUndefined();
 	});
 });

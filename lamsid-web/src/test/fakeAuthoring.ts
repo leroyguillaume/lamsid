@@ -335,6 +335,17 @@ export function authoringHandlers(fake: FakeApi) {
 			touch(pkg);
 			return HttpResponse.json(pkg.course);
 		}),
+		http.delete(`${API}/courses/:courseId`, ({ request, params }) => {
+			const denied = deny(request, "admin");
+			if (denied) {
+				return denied;
+			}
+			fake.courses = fake.courses.filter(
+				(c) => c.course.id !== params.courseId,
+			);
+			fake.enrollments.delete(String(params.courseId));
+			return new HttpResponse(null, { status: 204 });
+		}),
 		http.post(
 			`${API}/courses/:courseId/sections`,
 			async ({ request, params }) => {

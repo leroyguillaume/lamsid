@@ -970,6 +970,77 @@
 					}
 				],
 				"x-required-role": "admin"
+			},
+			"delete": {
+				"tags": [
+					"Course authoring"
+				],
+				"summary": "Delete a course",
+				"description": "Deletes its sections, lessons, elements, audios and quizzes, and every enrollment in it, progress included. The XP earned in the course and the badges stay with their users. Answers `204` when the course is already gone.",
+				"operationId": "deleteCourse",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "courseId",
+						"required": true,
+						"schema": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"style": "simple"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "no content"
+					},
+					"401": {
+						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Requires the `admin` role or above (`forbidden`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The identifier is malformed (`not_found`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
+				"x-required-role": "admin"
 			}
 		},
 		"/v1/courses/{courseId}/section-order": {
@@ -4824,7 +4895,7 @@
 						"const": "recorded"
 					},
 					{
-						"description": "The section no longer exists; the attempt is dropped.",
+						"description": "The section no longer exists, or its whole course was deleted; the\nattempt is dropped.",
 						"type": "string",
 						"const": "section_not_found"
 					}

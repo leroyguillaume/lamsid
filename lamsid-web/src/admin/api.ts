@@ -55,6 +55,12 @@ export function updateCourse(courseId: string, body: UpdateCourse) {
 	);
 }
 
+export function deleteCourse(courseId: string) {
+	return call(
+		api.DELETE("/v1/courses/{courseId}", { params: { path: { courseId } } }),
+	);
+}
+
 export function getSection(sectionId: string) {
 	return call(
 		api.GET("/v1/sections/{sectionId}", { params: { path: { sectionId } } }),

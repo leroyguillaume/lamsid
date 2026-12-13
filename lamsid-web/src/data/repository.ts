@@ -56,16 +56,19 @@ async function allPages<T>(
 	}
 }
 
-export function loadCourses(): Promise<Course[]> {
-	return networkFirst(cacheKeys.courses, () =>
-		allPages((page) =>
-			call(
-				api.GET("/v1/courses", {
-					params: { query: { page, perPage: PER_PAGE } },
-				}),
-			),
+/** Every course the API lists for the caller, from the network only. */
+export function fetchCourses(): Promise<Course[]> {
+	return allPages((page) =>
+		call(
+			api.GET("/v1/courses", {
+				params: { query: { page, perPage: PER_PAGE } },
+			}),
 		),
 	);
+}
+
+export function loadCourses(): Promise<Course[]> {
+	return networkFirst(cacheKeys.courses, fetchCourses);
 }
 
 export function loadEnrollments(): Promise<Enrollment[]> {

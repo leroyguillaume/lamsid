@@ -7,6 +7,7 @@ import type {
 	Section,
 } from "@/api/types";
 import { logger } from "@/lib/logger";
+import { cacheKeys, forgetCache } from "@/offline/cache";
 import { db, type StoredPackage } from "@/offline/db";
 
 export type DownloadProgress = (done: number, total: number) => void;
@@ -107,6 +108,24 @@ export async function removeCourse(courseId: string): Promise<void> {
 		tx.done,
 	]);
 	logger.info("offline.course_removed", { courseId });
+}
+
+/**
+ * Removes the downloaded courses missing from `visible`, the courses the API
+ * lists for the user now: deleted, so gone from the device too, with the last
+ * answer kept about them. Returns the ids removed.
+ */
+export async function removeCoursesNotIn(
+	visible: ReadonlySet<string>,
+): Promise<string[]> {
+	const gone = (await listPackages())
+		.map((stored) => stored.courseId)
+		.filter((courseId) => !visible.has(courseId));
+	for (const courseId of gone) {
+		await removeCourse(courseId);
+		await forgetCache(cacheKeys.course(courseId));
+	}
+	return gone;
 }
 
 export async function listPackages(): Promise<StoredPackage[]> {
