@@ -109,8 +109,8 @@ super admin password for each run. A failed test keeps its trace in `lamsid-web/
 - **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized
   as a phone, through the whole stack built from the sources: the authoring of a course by the
   super admin, a learner's quizzes, unlocks, XP, streak and badges, a quiz taken offline and
-  synced, a course going back to draft, and the promotion of an admin. `rules.spec.ts` checks the
-  domain rules no journey walks through against the same API.
+  synced, a course going back to draft, a course deleted, and the promotion of an admin.
+  `rules.spec.ts` checks the domain rules no journey walks through against the same API.
 
 A new behaviour comes with tests, and a fix with a test that fails without it.
 
