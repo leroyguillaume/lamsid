@@ -124,8 +124,13 @@ document. The generator, with the TypeScript 5 it needs, is installed in
 [lamsid-web/tools/openapi/](lamsid-web/tools/openapi/) on its first run. Commit both files.
 
 The web tests answer through [MSW](https://mswjs.io/), with an in-memory API typed from the same
-schema, [lamsid-web/src/test/fakeApi.ts](lamsid-web/src/test/fakeApi.ts): a contract change that
-breaks it fails `tsc`.
+schema: [lamsid-web/src/test/fakeApi.ts](lamsid-web/src/test/fakeApi.ts) for the learner's routes,
+[lamsid-web/src/test/fakeAuthoring.ts](lamsid-web/src/test/fakeAuthoring.ts) for the admin's. A
+contract change that breaks them fails `tsc`. The tests run with Node's `Blob`, `File`,
+`FormData` and `Request` in place of jsdom's
+([lamsid-web/vitest.node-globals.ts](lamsid-web/vitest.node-globals.ts)), so that an uploaded
+audio reaches the fake API whole; [lamsid-web/src/test/media.ts](lamsid-web/src/test/media.ts)
+stands in for the microphone and `MediaRecorder`, which jsdom lacks.
 
 ## Pre-commit hooks
 
