@@ -2,7 +2,7 @@ use aide::axum::{
     ApiRouter,
     routing::{get_with, post_with, put_with},
 };
-use axum::{Json, response::NoContent};
+use axum::{Json, extract::State, response::NoContent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -10,12 +10,15 @@ use validator::Validate;
 
 use super::{
     AppState, TAG_AUTHORING, TAG_CATALOGUE,
+    content::{
+        AudioScope, Child, Parent, audio_keys_below, load_lesson_elements, lock_for_append,
+        reorder, visible_course_of,
+    },
     elements::ElementResponse,
     error::AppError,
     extract::{AdminRole, ApiPath, Session, ValidJson},
-    not_implemented,
     respond::{Created, OperationDocs},
-    sections::SectionPath,
+    sections::{SectionPath, element_in_use},
 };
 
 /// A new lesson goes after the section's last one.
@@ -118,39 +121,131 @@ pub fn routes() -> ApiRouter<AppState> {
 }
 
 async fn create_lesson(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<SectionPath>,
-    ValidJson(_body): ValidJson<CreateLessonRequest>,
+    ApiPath(path): ApiPath<SectionPath>,
+    ValidJson(body): ValidJson<CreateLessonRequest>,
 ) -> Result<Created<LessonResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let (course_id, position) = lock_for_append(&mut tx, Child::Lesson, path.section_id).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO lessons (section_id, course_id, position, title) \
+         VALUES ($1, $2, $3, $4) RETURNING id",
+    )
+    .bind(path.section_id)
+    .bind(course_id)
+    .bind(position)
+    .bind(&body.title)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    tracing::debug!(lesson_id = %id, section_id = %path.section_id, "lesson created");
+    Ok(Created {
+        location: format!("/v1/lessons/{id}"),
+        body: LessonResponse {
+            id,
+            section_id: path.section_id,
+            course_id,
+            title: body.title,
+            elements: Vec::new(),
+        },
+    })
 }
 
 async fn get_lesson(
-    _session: Session,
-    ApiPath(_path): ApiPath<LessonPath>,
+    State(state): State<AppState>,
+    session: Session,
+    ApiPath(path): ApiPath<LessonPath>,
 ) -> Result<Json<LessonResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    visible_course_of(&mut tx, Parent::Lesson, path.lesson_id, session.role)
+        .await?
+        .ok_or_else(AppError::not_found)?;
+    let lesson = load_lesson(&mut tx, path.lesson_id).await?;
+    tx.commit().await?;
+    Ok(Json(lesson))
+}
+
+async fn load_lesson(
+    conn: &mut sqlx::PgConnection,
+    lesson_id: Uuid,
+) -> Result<LessonResponse, AppError> {
+    let lesson: Option<(Uuid, Uuid, String)> =
+        sqlx::query_as("SELECT section_id, course_id, title FROM lessons WHERE id = $1")
+            .bind(lesson_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let (section_id, course_id, title) = lesson.ok_or_else(AppError::not_found)?;
+    let elements = load_lesson_elements(conn, &[lesson_id])
+        .await?
+        .remove(&lesson_id)
+        .unwrap_or_default();
+    Ok(LessonResponse {
+        id: lesson_id,
+        section_id,
+        course_id,
+        title,
+        elements,
+    })
 }
 
 async fn update_lesson(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<LessonPath>,
-    ValidJson(_body): ValidJson<UpdateLessonRequest>,
+    ApiPath(path): ApiPath<LessonPath>,
+    ValidJson(body): ValidJson<UpdateLessonRequest>,
 ) -> Result<Json<LessonResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let updated = sqlx::query("UPDATE lessons SET title = $2 WHERE id = $1")
+        .bind(path.lesson_id)
+        .bind(&body.title)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if updated == 0 {
+        return Err(AppError::not_found());
+    }
+    let lesson = load_lesson(&mut tx, path.lesson_id).await?;
+    tx.commit().await?;
+    Ok(Json(lesson))
 }
 
 async fn delete_lesson(
-    _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<LessonPath>,
+    State(state): State<AppState>,
+    session: Session<AdminRole>,
+    ApiPath(path): ApiPath<LessonPath>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let audio_keys = audio_keys_below(&mut tx, AudioScope::Lesson, path.lesson_id).await?;
+    let deleted = sqlx::query("DELETE FROM lessons WHERE id = $1")
+        .bind(path.lesson_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(element_in_use)?
+        .rows_affected();
+    tx.commit().await.map_err(element_in_use)?;
+    if deleted > 0 {
+        tracing::info!(lesson_id = %path.lesson_id, user_id = %session.user_id, "lesson deleted");
+        state.audio.delete_quietly(&audio_keys).await;
+    }
+    Ok(NoContent)
 }
 
 async fn update_element_order(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<LessonPath>,
-    ValidJson(_body): ValidJson<UpdateElementOrderRequest>,
+    ApiPath(path): ApiPath<LessonPath>,
+    ValidJson(body): ValidJson<UpdateElementOrderRequest>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    reorder(
+        &mut tx,
+        Child::Element,
+        path.lesson_id,
+        &body.element_ids,
+        "elementIds",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(NoContent)
 }

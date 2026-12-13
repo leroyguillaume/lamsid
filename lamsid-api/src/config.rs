@@ -47,6 +47,65 @@ pub struct ServeArgs {
     /// Maximum number of connections in the database pool
     #[arg(long, env = "DB_MAX_CONNECTIONS", default_value_t = 10)]
     pub db_max_connections: u32,
+
+    #[command(flatten)]
+    pub storage: StorageArgs,
+
+    #[command(flatten)]
+    pub super_admin: SuperAdminArgs,
+}
+
+/// Where the audio files are stored: an S3 bucket, created on start-up if
+/// it does not exist.
+#[derive(Args)]
+pub struct StorageArgs {
+    /// Bucket holding the audio files
+    #[arg(long, env = "S3_BUCKET", default_value = "lamsid-audio")]
+    pub s3_bucket: String,
+
+    /// Region of the bucket
+    #[arg(long, env = "AWS_REGION", default_value = "us-east-1")]
+    pub aws_region: String,
+
+    /// S3 endpoint, for a store other than AWS (e.g. `http://seaweedfs:8333`);
+    /// an `http://` URL allows plain HTTP
+    #[arg(long, env = "AWS_ENDPOINT_URL")]
+    pub aws_endpoint_url: Option<String>,
+
+    /// Access key id; without it, requests are sent unsigned
+    #[arg(long, env = "AWS_ACCESS_KEY_ID", requires = "aws_secret_access_key")]
+    pub aws_access_key_id: Option<String>,
+
+    /// Secret access key
+    #[arg(
+        long,
+        env = "AWS_SECRET_ACCESS_KEY",
+        hide_env_values = true,
+        requires = "aws_access_key_id"
+    )]
+    pub aws_secret_access_key: Option<String>,
+}
+
+/// The `super_admin` account, created or updated on start-up. Another user
+/// who held the role becomes an `admin`.
+#[derive(Args)]
+pub struct SuperAdminArgs {
+    /// Email of the `super_admin`; without it, the accounts are left as they are
+    #[arg(
+        long,
+        env = "LAMSID_SUPER_ADMIN_EMAIL",
+        requires = "super_admin_password"
+    )]
+    pub super_admin_email: Option<String>,
+
+    /// Password of the `super_admin`, at least 8 characters
+    #[arg(
+        long,
+        env = "LAMSID_SUPER_ADMIN_PASSWORD",
+        hide_env_values = true,
+        requires = "super_admin_email"
+    )]
+    pub super_admin_password: Option<String>,
 }
 
 #[derive(Args)]

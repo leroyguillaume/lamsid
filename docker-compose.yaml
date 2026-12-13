@@ -28,6 +28,16 @@ services:
       - 8333:8333
     volumes:
       - seaweedfs_data:/data
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --quiet
+        - --output-document=/dev/null
+        - http://127.0.0.1:8333/healthz
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   api:
     build:
@@ -35,10 +45,16 @@ services:
       dockerfile: lamsid-api/Dockerfile
     environment:
       DATABASE_URL: postgres://lamsid:lamsid@postgres:5432/lamsid
+      AWS_ENDPOINT_URL: http://seaweedfs:8333
+      # Passed through from the shell or a .env file, when set.
+      LAMSID_SUPER_ADMIN_EMAIL:
+      LAMSID_SUPER_ADMIN_PASSWORD:
     ports:
       - 3200:3000
     depends_on:
       postgres:
+        condition: service_healthy
+      seaweedfs:
         condition: service_healthy
 
   web:

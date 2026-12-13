@@ -2,6 +2,7 @@
 //! reference, and the health probe.
 
 pub mod auth;
+pub mod content;
 pub mod courses;
 pub mod elements;
 pub mod error;
@@ -14,6 +15,7 @@ pub mod progress;
 pub mod questions;
 pub mod respond;
 pub mod sections;
+pub mod session;
 pub mod users;
 
 use std::sync::Arc;
@@ -27,6 +29,7 @@ use axum::{
     Extension, Json, Router,
     extract::{MatchedPath, Request, State},
     http::StatusCode,
+    middleware,
     response::{Html, IntoResponse},
     routing::get,
 };
@@ -34,16 +37,19 @@ use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
+use crate::storage::AudioStore;
+
 /// Shared state handed to every handler.
 #[derive(Clone)]
 pub struct AppState {
     pool: PgPool,
+    audio: AudioStore,
 }
 
 impl AppState {
     #[must_use]
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, audio: AudioStore) -> Self {
+        Self { pool, audio }
     }
 }
 
@@ -123,6 +129,10 @@ pub fn app(state: AppState) -> Router {
         .route("/openapi.json", get(openapi))
         .route("/docs", get(docs))
         .route("/healthz", get(healthz))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            session::resolve,
+        ))
         .with_state(state)
         .layer(Extension(Arc::new(api)))
         .layer(TraceLayer::new_for_http().make_span_with(request_span))
@@ -149,15 +159,6 @@ fn document(api: TransformOpenApi<'_>) -> TransformOpenApi<'_> {
                 extensions: [].into_iter().collect(),
             },
         )
-}
-
-/// What every handler awaits until it is implemented.
-#[allow(
-    clippy::unused_async,
-    reason = "handlers await it, so they need no lint exception of their own"
-)]
-async fn not_implemented<T>() -> Result<T, error::AppError> {
-    Err(error::AppError::not_implemented())
 }
 
 /// Names a request by its route, never by its URI, whose query may carry

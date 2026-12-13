@@ -24,6 +24,7 @@ flowchart LR
     browser -->|"HTTP: /api/…"| nginx
     nginx -->|"HTTP: /… (prefix stripped)"| server
     server -->|"sqlx"| postgres
+    server -->|"S3 over HTTP"| seaweedfs
 ```
 
 ## Components
@@ -45,6 +46,10 @@ configuration ([lamsid-api/src/config.rs](lamsid-api/src/config.rs)) is read onc
 flags or environment variables. On `SIGTERM` or `SIGINT` the server stops accepting connections,
 lets in-flight requests finish, closes the database pool and exits.
 
+Before it listens, the server also creates the audio bucket if it does not exist, and, when the
+configuration names one, makes that account the `super_admin`: it creates it, or promotes it and
+resets its password, and whoever held the role before becomes an `admin`.
+
 ### `lamsid-web`
 
 The React and TypeScript client in [lamsid-web/](lamsid-web/), served as static files by nginx
@@ -61,9 +66,14 @@ The store of the API's data, owned by `lamsid-api` through its migrations.
 
 ### SeaweedFS
 
-The S3-compatible object store of the stack, where audio files belong: they are large, immutable
-once recorded, and served as they are, which an object store does better than a database. No
-component reads or writes it: the API holds no S3 client.
+The S3-compatible object store of the stack, where audio files live: they are large, immutable
+once recorded, and served as they are, which an object store does better than a database. Only the
+API reads and writes it, through `object_store`
+([lamsid-api/src/storage.rs](lamsid-api/src/storage.rs)): each audio is the object
+`audios/{audioId}` of one bucket, stored with its content type. The API deletes an object once the
+row naming it is gone — a replaced audio, a deleted element, lesson or section — and logs a failure
+to delete rather than failing the request, since an orphan object breaks nothing. The stack's
+SeaweedFS runs without credentials, so the API sends unsigned requests unless it is given keys.
 
 ## API
 
@@ -85,9 +95,12 @@ progress, gamification), and the least role it requires as `x-required-role`.
   is bounded by what an admin writes, so they are not paginated; the lists of courses, users and
   enrollments are, with `page` and `perPage`.
 - **A cookie session.** Signing up or in sets the `lamsid_session` cookie (`HttpOnly`,
-  `SameSite=Lax`), which lasts 30 days from the last request that used it; the database stores
-  only a SHA-256 digest of its token. Roles are ordered: `admin` can do what `user` can,
-  `super_admin` what `admin` can.
+  `SameSite=Lax`), which lasts 30 days from the last request that used it: a middleware resolves
+  the cookie of every request, pushes the session's expiry 30 days ahead and sends the cookie again
+  with a fresh `Max-Age`. The token is 32 bytes from the OS random generator, and the database
+  stores only its SHA-256 digest; passwords are stored as Argon2id hashes, rehashed at sign-in when
+  the cost parameters change. An unknown email takes as long to refuse as a wrong password. Roles
+  are ordered: `admin` can do what `user` can, `super_admin` what `admin` can.
 - **One error shape.** Every failure is an RFC 9457 `application/problem+json` body whose `code`
   (`validation_failed`, `element_in_use`, …) is what clients branch on; a validation failure lists
   the offending fields by their path in the request.
@@ -162,7 +175,8 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   is passed, or when any later one is passed. Nothing ever locks again. Reading a lesson is not
   tracked: only quizzes move a user forward. Courses have no prerequisites.
 - **Completion.** A course is completed when all its sections are passed; `completed_at` is set
-  then and kept, even if sections are added afterwards.
+  then, to the moment the last of them was first passed, and kept, even if sections are added
+  afterwards.
 - **XP.** The first pass of a section earns 50 XP, every later pass of it 10. The XP is stored on
   the attempt that earned it, so it survives the deletion of the section, whose attempts only lose
   their `section_id`.
@@ -170,8 +184,10 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   (`local_date`), with at least one finished attempt. The server reports the latest run and its
   last day; whether it is still alive depends on the client's today.
 - **Badges.** A fixed list in the code, awarded once and kept: first section passed, first
-  course completed, ten sections passed, a 7-day streak, a 30-day streak. There is no leaderboard
-  and no lives.
+  course completed, ten sections passed, a 7-day streak, a 30-day streak. Each batch of attempts
+  checks them all: sections passed count the first passes, deleted sections included, and the
+  streak badges look at the longest run of days ever, so attempts sent late still count. There is
+  no leaderboard and no lives.
 - **Offline.** "Download this course" fetches the course's package and every audio it lists.
   Attempts made offline are queued with an id the client generates, and sent in batches of at
   most 100 when the network returns; an id already recorded is not recorded again, so a batch can
@@ -208,6 +224,9 @@ forwards it to `lamsid-api`.
   PNG icons, maskable and Apple touch icons included, are rendered from it at build time, so no
   raster is committed and none can drift from it.
 
+- **The audio store is a trait object.** Handlers reach the bucket through `object_store`'s
+  `ObjectStore` trait, so the integration tests swap S3 for its in-memory store and need only
+  PostgreSQL; the price is that the S3 client itself runs only against a real store.
 - **Admins and users read the same resources.** A course, a section or a lesson has one
   representation, correct answers included, since the client needs them to score; the role only
   decides which courses are visible. Authoring adds write operations, never a second model.

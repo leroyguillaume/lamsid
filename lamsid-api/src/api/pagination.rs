@@ -51,6 +51,18 @@ pub struct Page<T> {
     pub total: u64,
 }
 
+impl<T> Page<T> {
+    #[must_use]
+    pub fn new(items: Vec<T>, query: &PageQuery, total: i64) -> Self {
+        Self {
+            items,
+            page: query.page,
+            per_page: query.per_page,
+            total: u64::try_from(total).unwrap_or_default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

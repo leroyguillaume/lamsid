@@ -47,6 +47,13 @@ these environment variables:
 | `DB_MAX_CONNECTIONS` | no | `10` | Maximum number of connections in the database pool |
 | `LOG_FILTER` | no | `info` | [`tracing` filter directive](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), e.g. `info,lamsid_api=debug` |
 | `LOG_FORMAT` | no | `text` | Log format: `text` or `json` |
+| `S3_BUCKET` | no | `lamsid-audio` | Bucket of the audio files, created on start-up if missing |
+| `AWS_REGION` | no | `us-east-1` | Region of the bucket |
+| `AWS_ENDPOINT_URL` | no | AWS | S3 endpoint of another store, such as `http://seaweedfs:8333`; an `http://` URL allows plain HTTP |
+| `AWS_ACCESS_KEY_ID` | no | — | Access key id; without it, the S3 requests are unsigned |
+| `AWS_SECRET_ACCESS_KEY` | with the key id | — | Secret access key |
+| `LAMSID_SUPER_ADMIN_EMAIL` | no | — | Email of the `super_admin`, created or promoted on start-up; whoever held the role becomes an `admin` |
+| `LAMSID_SUPER_ADMIN_PASSWORD` | with the email | — | Password of the `super_admin`, at least 8 characters, reset on each start |
 
 The web image reads one:
 
@@ -55,6 +62,10 @@ The web image reads one:
 | `API_HOST` | no | `api:3000` | `host:port` of the API, to which nginx forwards `/api/` |
 
 ### Usage
+
+The administration needs a `super_admin`: Compose passes `LAMSID_SUPER_ADMIN_EMAIL` and
+`LAMSID_SUPER_ADMIN_PASSWORD` to the API from your shell or from a `.env` file next to
+[docker-compose.yaml](docker-compose.yaml).
 
 ```sh
 docker compose up -d --build

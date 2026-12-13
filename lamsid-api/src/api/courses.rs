@@ -2,41 +2,45 @@ use aide::axum::{
     ApiRouter,
     routing::{get_with, put_with},
 };
-use axum::{Json, response::NoContent};
+use axum::{Json, extract::State, response::NoContent};
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
 
 use super::{
     AppState, TAG_AUTHORING, TAG_CATALOGUE,
-    error::AppError,
+    content::{COURSE_COLUMNS, Child, CourseRow, reorder, sees_drafts, visible_course},
+    error::{AppError, ProblemCode, violated_constraint},
     extract::{AdminRole, ApiPath, ListQuery, Session, ValidJson},
     lessons::LessonOutlineResponse,
-    not_implemented,
     pagination::Page,
     respond::{Created, OperationDocs},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum CourseKind {
     Arabic,
     Islam,
 }
 
 /// The kind of Arabic an `arabic` course teaches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ArabicVariant {
     Literary,
     Darija,
 }
 
 /// Users see `published` courses only.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum CourseStatus {
     Draft,
     Published,
@@ -209,40 +213,167 @@ pub fn routes() -> ApiRouter<AppState> {
 }
 
 async fn list_courses(
-    _session: Session,
-    _query: ListQuery<CourseListQuery>,
+    State(state): State<AppState>,
+    session: Session,
+    query: ListQuery<CourseListQuery>,
 ) -> Result<Json<Page<CourseResponse>>, AppError> {
-    not_implemented().await
+    const FILTER: &str = "($1::text IS NULL OR kind = $1) \
+         AND ($2::text IS NULL OR variant = $2) AND ($3::text IS NULL OR status = $3)";
+    let status = if sees_drafts(session.role) {
+        query.filter.status
+    } else {
+        Some(CourseStatus::Published)
+    };
+    let mut conn = state.pool.acquire().await?;
+    let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT count(*) FROM courses WHERE {FILTER}"
+    )))
+    .bind(query.filter.kind)
+    .bind(query.filter.variant)
+    .bind(status)
+    .fetch_one(&mut *conn)
+    .await?;
+    let courses: Vec<CourseRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {COURSE_COLUMNS} FROM courses WHERE {FILTER} \
+         ORDER BY title, id LIMIT $4 OFFSET $5"
+    )))
+    .bind(query.filter.kind)
+    .bind(query.filter.variant)
+    .bind(status)
+    .bind(query.page.limit())
+    .bind(query.page.offset())
+    .fetch_all(&mut *conn)
+    .await?;
+    let courses = courses.into_iter().map(CourseResponse::from).collect();
+    Ok(Json(Page::new(courses, &query.page, total)))
 }
 
 async fn create_course(
-    _session: Session<AdminRole>,
-    ValidJson(_body): ValidJson<CreateCourseRequest>,
+    State(state): State<AppState>,
+    session: Session<AdminRole>,
+    ValidJson(body): ValidJson<CreateCourseRequest>,
 ) -> Result<Created<CourseResponse>, AppError> {
-    not_implemented().await
+    let course: CourseRow = sqlx::query_as(AssertSqlSafe(format!(
+        "INSERT INTO courses (kind, variant, title, description) VALUES ($1, $2, $3, $4) \
+         RETURNING {COURSE_COLUMNS}"
+    )))
+    .bind(body.kind)
+    .bind(body.variant)
+    .bind(&body.title)
+    .bind(&body.description)
+    .fetch_one(&state.pool)
+    .await?;
+    tracing::info!(course_id = %course.id, user_id = %session.user_id, "course created");
+    Ok(Created {
+        location: format!("/v1/courses/{}", course.id),
+        body: course.into(),
+    })
 }
 
 async fn get_course(
-    _session: Session,
-    ApiPath(_path): ApiPath<CoursePath>,
+    State(state): State<AppState>,
+    session: Session,
+    ApiPath(path): ApiPath<CoursePath>,
 ) -> Result<Json<CourseDetailResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let course = visible_course(&mut tx, path.course_id, session.role)
+        .await?
+        .ok_or_else(AppError::not_found)?;
+    let sections = load_outline(&mut tx, course.id).await?;
+    tx.commit().await?;
+    Ok(Json(CourseDetailResponse {
+        course: course.into(),
+        sections,
+    }))
+}
+
+/// The sections of a course, in order, with their lessons and the size of
+/// their quiz.
+async fn load_outline(
+    conn: &mut sqlx::PgConnection,
+    course_id: Uuid,
+) -> Result<Vec<SectionOutlineResponse>, AppError> {
+    let sections: Vec<(Uuid, String, i64)> = sqlx::query_as(
+        "SELECT id, title, (SELECT count(*) FROM questions WHERE section_id = sections.id) \
+         FROM sections WHERE course_id = $1 ORDER BY position",
+    )
+    .bind(course_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let lessons: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT section_id, id, title FROM lessons WHERE course_id = $1 \
+         ORDER BY section_id, position",
+    )
+    .bind(course_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(sections
+        .into_iter()
+        .map(|(id, title, question_count)| SectionOutlineResponse {
+            id,
+            title,
+            lessons: lessons
+                .iter()
+                .filter(|(section_id, _, _)| *section_id == id)
+                .map(|(_, id, title)| LessonOutlineResponse {
+                    id: *id,
+                    title: title.clone(),
+                })
+                .collect(),
+            question_count: u32::try_from(question_count).unwrap_or(u32::MAX),
+        })
+        .collect())
 }
 
 async fn update_course(
-    _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<CoursePath>,
-    ValidJson(_body): ValidJson<UpdateCourseRequest>,
+    State(state): State<AppState>,
+    session: Session<AdminRole>,
+    ApiPath(path): ApiPath<CoursePath>,
+    ValidJson(body): ValidJson<UpdateCourseRequest>,
 ) -> Result<Json<CourseResponse>, AppError> {
-    not_implemented().await
+    let course: Option<CourseRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "UPDATE courses SET kind = $2, variant = $3, title = $4, description = $5, status = $6 \
+         WHERE id = $1 RETURNING {COURSE_COLUMNS}"
+    )))
+    .bind(path.course_id)
+    .bind(body.kind)
+    .bind(body.variant)
+    .bind(&body.title)
+    .bind(&body.description)
+    .bind(body.status)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|error| match violated_constraint(&error) {
+        Some("elements_kind_course_kind_check") => AppError::new(ProblemCode::KindNotAllowed),
+        _ => AppError::from(error),
+    })?;
+    let course = course.ok_or_else(AppError::not_found)?;
+    tracing::info!(
+        course_id = %course.id,
+        user_id = %session.user_id,
+        status = ?course.status,
+        "course updated"
+    );
+    Ok(Json(course.into()))
 }
 
 async fn update_section_order(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<CoursePath>,
-    ValidJson(_body): ValidJson<UpdateSectionOrderRequest>,
+    ApiPath(path): ApiPath<CoursePath>,
+    ValidJson(body): ValidJson<UpdateSectionOrderRequest>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    reorder(
+        &mut tx,
+        Child::Section,
+        path.course_id,
+        &body.section_ids,
+        "sectionIds",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(NoContent)
 }
 
 #[cfg(test)]

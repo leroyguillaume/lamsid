@@ -64,6 +64,59 @@ impl<T: JsonSchema> OperationOutput for Created<T> {
     }
 }
 
+/// A response that sets the session cookie, documented as `R`: the
+/// operation documents the header itself, with `sets_session_cookie`.
+pub struct WithCookie<R>(pub HeaderValue, pub R);
+
+impl<R: IntoResponse> IntoResponse for WithCookie<R> {
+    fn into_response(self) -> axum::response::Response {
+        ([(header::SET_COOKIE, self.0)], self.1).into_response()
+    }
+}
+
+impl<R: OperationOutput> OperationOutput for WithCookie<R> {
+    type Inner = R::Inner;
+
+    fn operation_response(ctx: &mut GenContext, operation: &mut Operation) -> Option<Response> {
+        R::operation_response(ctx, operation)
+    }
+
+    fn inferred_responses(
+        ctx: &mut GenContext,
+        operation: &mut Operation,
+    ) -> Vec<(Option<StatusCode>, Response)> {
+        R::inferred_responses(ctx, operation)
+    }
+}
+
+/// A JSON body with a status chosen at run time, documented as `Json<T>`;
+/// the operation documents the other statuses itself.
+pub struct JsonWithStatus<T> {
+    pub status: HttpStatusCode,
+    pub body: T,
+}
+
+impl<T: Serialize> IntoResponse for JsonWithStatus<T> {
+    fn into_response(self) -> axum::response::Response {
+        (self.status, Json(self.body)).into_response()
+    }
+}
+
+impl<T: JsonSchema> OperationOutput for JsonWithStatus<T> {
+    type Inner = T;
+
+    fn operation_response(ctx: &mut GenContext, operation: &mut Operation) -> Option<Response> {
+        Json::<T>::operation_response(ctx, operation)
+    }
+
+    fn inferred_responses(
+        ctx: &mut GenContext,
+        operation: &mut Operation,
+    ) -> Vec<(Option<StatusCode>, Response)> {
+        Json::<T>::inferred_responses(ctx, operation)
+    }
+}
+
 /// The bytes of an audio file, served with the type it was uploaded with.
 pub struct AudioFile {
     pub content_type: String,
