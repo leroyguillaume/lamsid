@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { fr } from "@/i18n/fr";
@@ -126,10 +126,14 @@ describe("downloads", () => {
 			await screen.findByRole("link", { name: /Téléchargements/ }),
 		);
 
-		const rows = await screen.findAllByRole("listitem");
-		expect(
-			rows.map((row) => within(row).getByRole("heading").textContent),
-		).toEqual(["Alphabet arabe", "Darija algérienne"]);
+		await waitFor(() =>
+			expect(
+				screen
+					.getAllByRole("listitem")
+					.map((row) => within(row).getByRole("heading").textContent),
+			).toEqual(["Alphabet arabe", "Darija algérienne"]),
+		);
+		const rows = screen.getAllByRole("listitem");
 		expect(
 			within(rows[1] as HTMLElement).getByRole("button", {
 				name: fr.offline.downloadShort,
@@ -140,8 +144,10 @@ describe("downloads", () => {
 				name: fr.offline.remove,
 			}),
 		);
-		expect(
-			await screen.findAllByRole("button", { name: fr.offline.downloadShort }),
-		).toHaveLength(2);
+		await waitFor(() =>
+			expect(
+				screen.getAllByRole("button", { name: fr.offline.downloadShort }),
+			).toHaveLength(2),
+		);
 	});
 });
