@@ -69,12 +69,16 @@ const BADGE_ORDER: Badge[] = [
 	"thirty_day_streak",
 ];
 
-function problem(status: number, code: ProblemCode) {
+export function problem(
+	status: number,
+	code: ProblemCode,
+	fields: string[] = [],
+) {
 	const body: Schemas["Problem"] = {
 		title: String(status),
 		status,
 		code,
-		errors: [],
+		errors: fields.map((field) => ({ field, code: "invalid" })),
 	};
 	return HttpResponse.json(body, {
 		status,
@@ -93,7 +97,19 @@ export function courseOf(
 	return fake.courses.find((c) => c.course.id === courseId);
 }
 
-function sectionCourse(
+/** A course the signed-in user may see: users see the published ones only. */
+function visibleCourse(
+	fake: FakeApi,
+	courseId: string,
+): CoursePackage | undefined {
+	const pkg = courseOf(fake, courseId);
+	return pkg &&
+		(pkg.course.status === "published" || fake.session?.role !== "user")
+		? pkg
+		: undefined;
+}
+
+export function sectionCourse(
 	fake: FakeApi,
 	sectionId: string,
 ): CoursePackage | undefined {
@@ -219,7 +235,7 @@ function record(
 	return "recorded";
 }
 
-function courseDetail(pkg: CoursePackage): CourseDetail {
+export function courseDetail(pkg: CoursePackage): CourseDetail {
 	return {
 		...pkg.course,
 		sections: pkg.sections.map((s) => ({
@@ -231,7 +247,7 @@ function courseDetail(pkg: CoursePackage): CourseDetail {
 	};
 }
 
-function page<T>(items: T[], url: URL) {
+export function page<T>(items: T[], url: URL) {
 	const pageNumber = Number(url.searchParams.get("page") ?? "1");
 	const perPage = Number(url.searchParams.get("perPage") ?? "50");
 	return {
@@ -366,20 +382,23 @@ export function handlers(fake: FakeApi) {
 			if (!guard(request)) {
 				return problem(401, "not_authenticated");
 			}
+			const url = new URL(request.url);
+			const status =
+				fake.session?.role === "user"
+					? "published"
+					: url.searchParams.get("status");
 			const courses = fake.courses
 				.map((c) => c.course)
+				.filter((c) => status === null || c.status === status)
 				.sort((a, b) => a.title.localeCompare(b.title));
-			const body: Schemas["CourseResponsePage"] = page(
-				courses,
-				new URL(request.url),
-			);
+			const body: Schemas["CourseResponsePage"] = page(courses, url);
 			return HttpResponse.json(body);
 		}),
 		http.get(`${API}/courses/:courseId`, ({ request, params }) => {
 			if (!guard(request)) {
 				return problem(401, "not_authenticated");
 			}
-			const pkg = courseOf(fake, String(params.courseId));
+			const pkg = visibleCourse(fake, String(params.courseId));
 			return pkg
 				? HttpResponse.json(courseDetail(pkg) satisfies CourseDetail)
 				: problem(404, "not_found");
@@ -388,7 +407,7 @@ export function handlers(fake: FakeApi) {
 			if (!guard(request)) {
 				return problem(401, "not_authenticated");
 			}
-			const pkg = courseOf(fake, String(params.courseId));
+			const pkg = visibleCourse(fake, String(params.courseId));
 			return pkg
 				? HttpResponse.json(pkg satisfies CoursePackage)
 				: problem(404, "not_found");

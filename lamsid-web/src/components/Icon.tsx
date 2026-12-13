@@ -45,6 +45,29 @@ const PATHS = {
 		</>
 	),
 	shield: <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" />,
+	plus: <path d="M12 5v14M5 12h14" />,
+	up: <path d="M12 19V5M6 11l6-6 6 6" />,
+	down: <path d="M12 5v14M6 13l6 6 6-6" />,
+	edit: <path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />,
+	upload: <path d="M12 20V9M7 14l5-5 5 5M5 4h14" />,
+	mic: (
+		<>
+			<rect x="9" y="3" width="6" height="11" rx="3" />
+			<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+		</>
+	),
+	stop: (
+		<rect
+			x="7"
+			y="7"
+			width="10"
+			height="10"
+			rx="1.5"
+			fill="currentColor"
+			stroke="none"
+		/>
+	),
+	redo: <path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6" />,
 	play: <polygon points="8,5 19,12 8,19" fill="currentColor" stroke="none" />,
 	pause: (
 		<>

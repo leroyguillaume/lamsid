@@ -10,12 +10,19 @@ export const API_PREFIX = "/api";
 export class ApiError extends Error {
 	readonly status: number;
 	readonly code: string | undefined;
+	/** The request fields a `validation_failed` names, by their path: `title`, `choices[1].text`. */
+	readonly fields: readonly string[];
 
-	constructor(status: number, code: string | undefined) {
+	constructor(
+		status: number,
+		code: string | undefined,
+		fields: readonly string[] = [],
+	) {
 		super(`API error ${status}${code ? ` (${code})` : ""}`);
 		this.name = "ApiError";
 		this.status = status;
 		this.code = code;
+		this.fields = fields;
 	}
 
 	is(code: ProblemCode): boolean {
@@ -31,7 +38,10 @@ export class OfflineError extends Error {
 	}
 }
 
-const ProblemSchema = z.object({ code: z.string() });
+const ProblemSchema = z.object({
+	code: z.string(),
+	errors: z.array(z.object({ field: z.string() })).optional(),
+});
 
 type UnauthorizedListener = () => void;
 const unauthorizedListeners = new Set<UnauthorizedListener>();
@@ -86,6 +96,9 @@ export async function call<D>(request: Promise<ClientResult<D>>): Promise<D> {
 	}
 	const problem = ProblemSchema.safeParse(result.error);
 	const code = problem.success ? problem.data.code : undefined;
+	const fields = problem.success
+		? (problem.data.errors ?? []).map((error) => error.field)
+		: [];
 	logger.debug("api.error", {
 		url: response.url,
 		status: response.status,
@@ -96,7 +109,7 @@ export async function call<D>(request: Promise<ClientResult<D>>): Promise<D> {
 			listener();
 		}
 	}
-	throw new ApiError(response.status, code);
+	throw new ApiError(response.status, code, fields);
 }
 
 export function isNotFound(error: unknown): boolean {

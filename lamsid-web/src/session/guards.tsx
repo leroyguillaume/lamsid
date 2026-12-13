@@ -45,8 +45,18 @@ export function GuestOnly() {
 	return <Outlet />;
 }
 
-/** Routes for the `minimum` role and above; anyone below lands on the catalogue. */
-export function RequireRole({ minimum }: { minimum: Role }) {
+interface RequireRoleProps {
+	minimum: Role;
+	/** Where anyone below goes: the catalogue unless set. */
+	fallback?: string;
+}
+
+/** Routes for the `minimum` role and above. */
+export function RequireRole({ minimum, fallback = "/" }: RequireRoleProps) {
 	const user = useUser();
-	return hasRole(user.role, minimum) ? <Outlet /> : <Navigate to="/" replace />;
+	return hasRole(user.role, minimum) ? (
+		<Outlet />
+	) : (
+		<Navigate to={fallback} replace />
+	);
 }

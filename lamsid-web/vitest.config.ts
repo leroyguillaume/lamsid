@@ -10,7 +10,7 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "jsdom",
-		setupFiles: ["./src/test-setup.ts"],
+		setupFiles: ["./vitest.node-globals.ts", "./src/test-setup.ts"],
 		env: { VITE_LOG_LEVEL: "silent" },
 		coverage: {
 			provider: "v8",

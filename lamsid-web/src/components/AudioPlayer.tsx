@@ -3,13 +3,17 @@ import { useTranslation } from "react-i18next";
 import { apiUrl } from "@/api/client";
 import type { Audio } from "@/api/types";
 import { Icon } from "@/components/Icon";
+import { formatDuration } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getAudioBlob } from "@/offline/packages";
 
 /** The audio's downloaded copy when the device has one, the API's otherwise. */
-function useAudioSource(audioId: string): string | undefined {
+function useAudioSource(audioId: string | undefined): string | undefined {
 	const [source, setSource] = useState<string>();
 	useEffect(() => {
+		if (audioId === undefined) {
+			return;
+		}
 		let objectUrl: string | undefined;
 		let cancelled = false;
 		getAudioBlob(audioId)
@@ -42,25 +46,25 @@ const WAVE = [
 	6, 10, 16, 22, 14, 26, 18, 10, 20, 28, 16, 12, 22, 18, 8, 14, 24, 16, 10, 6,
 ];
 
-function formatTime(seconds: number): string {
-	const whole = Number.isFinite(seconds) ? Math.round(seconds) : 0;
-	return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
-interface AudioPlayerProps {
-	audio: Audio;
+type AudioPlayerProps = {
 	/** `bar`: button, wave and time; `button`: the button alone; `hero`: a large button. */
 	variant?: "bar" | "button" | "hero";
 	label?: string;
-}
+} & (
+	| { audio: Audio; src?: never }
+	/** A file not sent yet, such as a recording to listen to before it is uploaded. */
+	| { src: string; audio?: never }
+);
 
 export function AudioPlayer({
 	audio,
+	src,
 	variant = "bar",
 	label,
 }: AudioPlayerProps) {
 	const { t } = useTranslation();
-	const source = useAudioSource(audio.id);
+	const stored = useAudioSource(audio?.id);
+	const source = src ?? stored;
 	const element = useRef<HTMLAudioElement>(null);
 	const [isPlaying, setPlaying] = useState(false);
 	const [progress, setProgress] = useState(0);
@@ -88,7 +92,7 @@ export function AudioPlayer({
 		playing = current;
 		current.play()?.catch((error: unknown) => {
 			logger.warn("audio.play_failed", {
-				audioId: audio.id,
+				audioId: audio?.id,
 				reason: String(error),
 			});
 			setPlaying(false);
@@ -148,7 +152,7 @@ export function AudioPlayer({
 							/>
 						))}
 					</div>
-					<span className="audio-bar__time">{formatTime(duration)}</span>
+					<span className="audio-bar__time">{formatDuration(duration)}</span>
 				</div>
 			) : (
 				button
