@@ -2,20 +2,23 @@ use aide::axum::{
     ApiRouter,
     routing::{delete_with, get_with, post_with},
 };
-use axum::{Json, response::NoContent};
+use axum::{Json, extract::State, http::HeaderMap, response::NoContent};
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
+use sqlx::AssertSqlSafe;
+
 use super::{
     AppState, TAG_AUTHENTICATION,
-    error::AppError,
+    error::{AppError, ProblemCode, violated_constraint},
     extract::{Session, ValidJson},
-    not_implemented,
-    respond::{Created, OperationDocs},
-    users::UserResponse,
+    respond::{Created, OperationDocs, WithCookie},
+    session::{cleared_cookie, close_session, open_session, session_cookie, session_token},
+    users::{USER_COLUMNS, UserResponse, load_user},
 };
+use crate::accounts::{PasswordCheck, check_password, hash_password, normalize_email};
 
 /// Sign-up: the email is the login.
 #[derive(Debug, Deserialize, JsonSchema, Validate)]
@@ -108,21 +111,87 @@ pub fn routes() -> ApiRouter<AppState> {
 }
 
 async fn create_user(
-    ValidJson(_body): ValidJson<CreateUserRequest>,
-) -> Result<Created<UserResponse>, AppError> {
-    not_implemented().await
+    State(state): State<AppState>,
+    ValidJson(body): ValidJson<CreateUserRequest>,
+) -> Result<WithCookie<Created<UserResponse>>, AppError> {
+    let email = normalize_email(&body.email);
+    let password_hash = hash_password(body.password).await?;
+    let mut tx = state.pool.begin().await?;
+    let user: UserResponse = sqlx::query_as(AssertSqlSafe(format!(
+        "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING {USER_COLUMNS}"
+    )))
+    .bind(&email)
+    .bind(&password_hash)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| match violated_constraint(&error) {
+        Some("users_email_key") => AppError::new(ProblemCode::EmailTaken),
+        _ => AppError::from(error),
+    })?;
+    let (token, _) = open_session(&mut tx, user.id).await?;
+    tx.commit().await?;
+    tracing::info!(user_id = %user.id, "user signed up");
+    Ok(WithCookie(
+        session_cookie(&token),
+        Created {
+            location: "/v1/users/me".to_owned(),
+            body: user,
+        },
+    ))
 }
 
-async fn get_current_user(_session: Session) -> Result<Json<UserResponse>, AppError> {
-    not_implemented().await
+async fn get_current_user(
+    State(state): State<AppState>,
+    session: Session,
+) -> Result<Json<UserResponse>, AppError> {
+    let mut conn = state.pool.acquire().await?;
+    Ok(Json(load_user(&mut conn, session.user_id).await?))
 }
 
 async fn create_session(
-    ValidJson(_body): ValidJson<CreateSessionRequest>,
-) -> Result<Created<SessionResponse>, AppError> {
-    not_implemented().await
+    State(state): State<AppState>,
+    ValidJson(body): ValidJson<CreateSessionRequest>,
+) -> Result<WithCookie<Created<SessionResponse>>, AppError> {
+    let email = normalize_email(&body.email);
+    let mut tx = state.pool.begin().await?;
+    let account: Option<(uuid::Uuid, String)> =
+        sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
+            .bind(&email)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (user_id, stored) = account.map_or((None, None), |(id, hash)| (Some(id), Some(hash)));
+    let check = check_password(body.password.clone(), stored).await?;
+    let Some(user_id) = user_id.filter(|_| check != PasswordCheck::Wrong) else {
+        tracing::debug!("sign-in refused");
+        return Err(AppError::new(ProblemCode::InvalidCredentials));
+    };
+    if check == PasswordCheck::RightButOutdated {
+        sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+            .bind(user_id)
+            .bind(hash_password(body.password).await?)
+            .execute(&mut *tx)
+            .await?;
+        tracing::debug!(%user_id, "password rehashed with the current parameters");
+    }
+    let (token, expires_at) = open_session(&mut tx, user_id).await?;
+    let user = load_user(&mut tx, user_id).await?;
+    tx.commit().await?;
+    tracing::debug!(%user_id, "user signed in");
+    Ok(WithCookie(
+        session_cookie(&token),
+        Created {
+            location: "/v1/sessions/current".to_owned(),
+            body: SessionResponse { user, expires_at },
+        },
+    ))
 }
 
-async fn delete_current_session() -> Result<NoContent, AppError> {
-    not_implemented().await
+async fn delete_current_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<WithCookie<NoContent>, AppError> {
+    if let Some(token) = session_token(&headers) {
+        close_session(&state.pool, token).await?;
+    }
+    Ok(WithCookie(cleared_cookie(), NoContent))
 }

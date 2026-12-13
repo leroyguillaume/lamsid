@@ -1,0 +1,170 @@
+//! The session cookie: opening a session, and the middleware that resolves
+//! the cookie of every request and slides its expiry.
+
+use axum::{
+    extract::{Request, State},
+    http::{HeaderMap, HeaderValue, header},
+    middleware::Next,
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+use super::{AppState, error::AppError, extract::SESSION_COOKIE, users::Role};
+use crate::accounts::{new_session_token, token_digest};
+
+/// A session lasts this long after the last request that used it.
+const SESSION_DAYS: i64 = 30;
+const SESSION_MAX_AGE_SECONDS: i64 = SESSION_DAYS * 24 * 60 * 60;
+
+/// The caller, as the middleware resolved them from the cookie.
+#[derive(Clone, Debug)]
+pub struct CurrentUser {
+    pub user_id: Uuid,
+    pub role: Role,
+}
+
+/// Opens a session for `user_id`; returns its token and when it expires.
+///
+/// # Errors
+///
+/// Fails when the database or the random generator does.
+pub async fn open_session(
+    tx: &mut sqlx::PgConnection,
+    user_id: Uuid,
+) -> Result<(String, DateTime<Utc>), AppError> {
+    let token = new_session_token()?;
+    sqlx::query("DELETE FROM sessions WHERE expires_at <= now()")
+        .execute(&mut *tx)
+        .await?;
+    let expires_at = sqlx::query_scalar(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) \
+         VALUES ($1, $2, now() + make_interval(days => $3)) RETURNING expires_at",
+    )
+    .bind(token_digest(&token))
+    .bind(user_id)
+    .bind(i32::try_from(SESSION_DAYS).unwrap_or(i32::MAX))
+    .fetch_one(&mut *tx)
+    .await?;
+    tracing::debug!(%user_id, "session opened");
+    Ok((token, expires_at))
+}
+
+/// Ends the session `token` names, if any.
+///
+/// # Errors
+///
+/// Fails when the database does.
+pub async fn close_session(pool: &sqlx::PgPool, token: &str) -> Result<(), AppError> {
+    let closed = sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
+        .bind(token_digest(token))
+        .execute(pool)
+        .await?
+        .rows_affected();
+    tracing::debug!(closed, "session closed");
+    Ok(())
+}
+
+/// The `Set-Cookie` value that stores `token`.
+///
+/// # Panics
+///
+/// When `token` holds a character a header value cannot.
+#[must_use]
+pub fn session_cookie(token: &str) -> HeaderValue {
+    HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={token}; Path=/; Max-Age={SESSION_MAX_AGE_SECONDS}; HttpOnly; \
+         SameSite=Lax"
+    ))
+    .expect("a base64url token is a valid header value")
+}
+
+/// The `Set-Cookie` value that removes the cookie.
+#[must_use]
+pub fn cleared_cookie() -> HeaderValue {
+    HeaderValue::from_static("lamsid_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+}
+
+/// The session token the request's cookie carries.
+#[must_use]
+pub fn session_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == SESSION_COOKIE)
+        .map(|(_, token)| token)
+        .filter(|token| !token.is_empty())
+}
+
+/// Resolves the session cookie into a [`CurrentUser`] request extension,
+/// pushes the session's expiry 30 days ahead, and sends the cookie again with
+/// a fresh `Max-Age` unless the handler set it itself.
+pub async fn resolve(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+    let Some(token) = session_token(request.headers()).map(str::to_owned) else {
+        return next.run(request).await;
+    };
+    let session: Option<(Uuid, Role)> = match sqlx::query_as(
+        "UPDATE sessions SET expires_at = now() + make_interval(days => $2) \
+         FROM users WHERE token_hash = $1 AND expires_at > now() AND users.id = user_id \
+         RETURNING users.id, users.role",
+    )
+    .bind(token_digest(&token))
+    .bind(i32::try_from(SESSION_DAYS).unwrap_or(i32::MAX))
+    .fetch_optional(&state.pool)
+    .await
+    {
+        Ok(session) => session,
+        Err(error) => return AppError::from(error).into_response(),
+    };
+    let Some((user_id, role)) = session else {
+        tracing::debug!("unknown or expired session cookie");
+        return next.run(request).await;
+    };
+    tracing::debug!(%user_id, ?role, "session resolved");
+    request
+        .extensions_mut()
+        .insert(CurrentUser { user_id, role });
+    let mut response = next.run(request).await;
+    if !response.headers().contains_key(header::SET_COOKIE) {
+        response
+            .headers_mut()
+            .insert(header::SET_COOKIE, session_cookie(&token));
+    }
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_session_cookie_among_others() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_static("theme=dark; lamsid_session=abc-123; lang=fr"),
+        );
+        assert_eq!(session_token(&headers), Some("abc-123"));
+    }
+
+    #[test]
+    fn ignores_an_empty_or_missing_cookie() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(session_token(&headers), None);
+        headers.insert(header::COOKIE, HeaderValue::from_static("lamsid_session="));
+        assert_eq!(session_token(&headers), None);
+    }
+
+    #[test]
+    fn keeps_the_cookie_for_thirty_days_out_of_scripts() {
+        let cookie = session_cookie("abc");
+        let cookie = cookie.to_str().unwrap();
+        assert!(cookie.starts_with("lamsid_session=abc;"));
+        assert!(cookie.contains("Max-Age=2592000"));
+        assert!(cookie.contains("HttpOnly"));
+        assert!(cookie.contains("SameSite=Lax"));
+    }
+}

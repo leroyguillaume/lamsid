@@ -7,3 +7,8 @@ DATABASE_URL = "postgres://lamsid:lamsid@localhost:5434/lamsid"
 # Port 3000 is the container default; locally the API answers on 3200, where
 # the web dev server proxies /api.
 BIND_ADDR = "127.0.0.1:3200"
+# The SeaweedFS of the stack takes unsigned requests: no credentials.
+AWS_ENDPOINT_URL = "http://localhost:8333"
+# A super admin for the local database only.
+LAMSID_SUPER_ADMIN_EMAIL = "admin@lamsid.localhost"
+LAMSID_SUPER_ADMIN_PASSWORD = "lamsid-admin"

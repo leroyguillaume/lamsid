@@ -2,7 +2,7 @@ use aide::axum::{
     ApiRouter,
     routing::{post_with, put_with},
 };
-use axum::{Json, response::NoContent};
+use axum::{Json, extract::State, response::NoContent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -10,17 +10,18 @@ use validator::{Validate, ValidationError};
 
 use super::{
     AppState, TAG_AUTHORING,
+    content::{Child, load_question, lock_for_append},
     elements::{AudioResponse, ElementResponse},
-    error::AppError,
+    error::{AppError, ProblemCode},
     extract::{AdminRole, ApiPath, Session, ValidJson},
-    not_implemented,
     respond::{Created, OperationDocs},
     sections::SectionPath,
 };
 
 /// What the question shows of its source element, and what the choices are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum QuestionKind {
     /// Play the source's audio; the choices are texts.
     AudioToText,
@@ -175,27 +176,189 @@ pub fn routes() -> ApiRouter<AppState> {
         )
 }
 
+/// What both the creation and the update of a question write.
+struct QuestionContent<'a> {
+    kind: QuestionKind,
+    source_element_id: Uuid,
+    choices: &'a [QuestionChoiceRequest],
+}
+
+/// The kind of an element of `course_id`, checked for a quiz: `field` names
+/// it in the request.
+async fn quiz_element_kind(
+    conn: &mut sqlx::PgConnection,
+    course_id: Uuid,
+    element_id: Uuid,
+    field: &str,
+) -> Result<String, AppError> {
+    let kind: Option<String> =
+        sqlx::query_scalar("SELECT kind FROM elements WHERE id = $1 AND course_id = $2")
+            .bind(element_id)
+            .bind(course_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let kind = kind.ok_or_else(|| AppError::invalid_field(field, "not_in_course"))?;
+    if kind == "text" {
+        return Err(AppError::new(ProblemCode::KindNotAllowed)
+            .with_detail(format!("{field} is a text element")));
+    }
+    Ok(kind)
+}
+
+/// Writes the question's kind, source and choices, replacing the choices it
+/// had.
+async fn write_question(
+    conn: &mut sqlx::PgConnection,
+    course_id: Uuid,
+    question_id: Uuid,
+    content: &QuestionContent<'_>,
+) -> Result<(), AppError> {
+    let source_kind = quiz_element_kind(
+        conn,
+        course_id,
+        content.source_element_id,
+        "sourceElementId",
+    )
+    .await?;
+    let mut choice_kinds = Vec::with_capacity(content.choices.len());
+    for (index, choice) in content.choices.iter().enumerate() {
+        choice_kinds.push(match choice.element_id {
+            Some(element_id) => Some(
+                quiz_element_kind(
+                    conn,
+                    course_id,
+                    element_id,
+                    &format!("choices[{index}].elementId"),
+                )
+                .await?,
+            ),
+            None => None,
+        });
+    }
+    // The choices follow a change of the question's kind through a cascading
+    // key, and would break their own check before being replaced.
+    sqlx::query("DELETE FROM choices WHERE question_id = $1")
+        .bind(question_id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE questions SET kind = $2, source_element_id = $3, source_element_kind = $4 \
+         WHERE id = $1",
+    )
+    .bind(question_id)
+    .bind(content.kind)
+    .bind(content.source_element_id)
+    .bind(&source_kind)
+    .execute(&mut *conn)
+    .await?;
+    for (position, (choice, element_kind)) in content.choices.iter().zip(choice_kinds).enumerate() {
+        sqlx::query(
+            "INSERT INTO choices (question_id, course_id, question_kind, position, text, \
+             element_id, element_kind, correct) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(question_id)
+        .bind(course_id)
+        .bind(content.kind)
+        .bind(i32::try_from(position).unwrap_or(i32::MAX))
+        .bind(choice.text.as_deref())
+        .bind(choice.element_id)
+        .bind(element_kind)
+        .bind(choice.correct)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 async fn create_question(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<SectionPath>,
-    ValidJson(_body): ValidJson<CreateQuestionRequest>,
+    ApiPath(path): ApiPath<SectionPath>,
+    ValidJson(body): ValidJson<CreateQuestionRequest>,
 ) -> Result<Created<QuestionResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let (course_id, position) = lock_for_append(&mut tx, Child::Question, path.section_id).await?;
+    let source_kind = quiz_element_kind(
+        &mut tx,
+        course_id,
+        body.source_element_id,
+        "sourceElementId",
+    )
+    .await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO questions (section_id, course_id, position, kind, source_element_id, \
+         source_element_kind) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    )
+    .bind(path.section_id)
+    .bind(course_id)
+    .bind(position)
+    .bind(body.kind)
+    .bind(body.source_element_id)
+    .bind(&source_kind)
+    .fetch_one(&mut *tx)
+    .await?;
+    write_question(
+        &mut tx,
+        course_id,
+        id,
+        &QuestionContent {
+            kind: body.kind,
+            source_element_id: body.source_element_id,
+            choices: &body.choices,
+        },
+    )
+    .await?;
+    let question = load_question(&mut tx, id).await?;
+    tx.commit().await?;
+    tracing::debug!(question_id = %id, section_id = %path.section_id, "question created");
+    Ok(Created {
+        location: format!("/v1/questions/{id}"),
+        body: question,
+    })
 }
 
 async fn update_question(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<QuestionPath>,
-    ValidJson(_body): ValidJson<UpdateQuestionRequest>,
+    ApiPath(path): ApiPath<QuestionPath>,
+    ValidJson(body): ValidJson<UpdateQuestionRequest>,
 ) -> Result<Json<QuestionResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let course_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT course_id FROM questions WHERE id = $1 FOR UPDATE")
+            .bind(path.question_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let course_id = course_id.ok_or_else(AppError::not_found)?;
+    write_question(
+        &mut tx,
+        course_id,
+        path.question_id,
+        &QuestionContent {
+            kind: body.kind,
+            source_element_id: body.source_element_id,
+            choices: &body.choices,
+        },
+    )
+    .await?;
+    let question = load_question(&mut tx, path.question_id).await?;
+    tx.commit().await?;
+    tracing::debug!(question_id = %path.question_id, "question updated");
+    Ok(Json(question))
 }
 
 async fn delete_question(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<QuestionPath>,
+    ApiPath(path): ApiPath<QuestionPath>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let deleted = sqlx::query("DELETE FROM questions WHERE id = $1")
+        .bind(path.question_id)
+        .execute(&state.pool)
+        .await?
+        .rows_affected();
+    tracing::debug!(question_id = %path.question_id, deleted, "question deleted");
+    Ok(NoContent)
 }
 
 #[cfg(test)]

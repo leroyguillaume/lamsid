@@ -115,14 +115,71 @@ impl AppError {
     }
 
     #[must_use]
-    pub fn not_implemented() -> Self {
-        Self::new(ProblemCode::NotImplemented)
+    pub fn not_found() -> Self {
+        Self::new(ProblemCode::NotFound)
+    }
+
+    /// A `validation_failed` problem about one field of the request.
+    #[must_use]
+    pub fn invalid_field(field: impl Into<String>, code: &str) -> Self {
+        Self {
+            code: ProblemCode::ValidationFailed,
+            detail: None,
+            errors: vec![FieldError {
+                field: field.into(),
+                code: code.to_owned(),
+                message: None,
+            }],
+        }
+    }
+
+    /// An `internal_error`, logged here with its cause, which the client
+    /// never sees.
+    #[must_use]
+    pub fn internal(error: &(dyn std::error::Error + 'static)) -> Self {
+        tracing::error!(error = %ErrorChain(error), "request failed");
+        Self::new(ProblemCode::InternalError)
     }
 
     #[must_use]
     pub fn code(&self) -> ProblemCode {
         self.code
     }
+}
+
+/// Renders an error with its causes, as `anyhow`'s `{:#}` does.
+struct ErrorChain<'a>(&'a (dyn std::error::Error + 'static));
+
+impl std::fmt::Display for ErrorChain<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)?;
+        let mut source = self.0.source();
+        while let Some(error) = source {
+            write!(f, ": {error}")?;
+            source = error.source();
+        }
+        Ok(())
+    }
+}
+
+impl From<sqlx::Error> for AppError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::internal(&error)
+    }
+}
+
+impl From<anyhow::Error> for AppError {
+    fn from(error: anyhow::Error) -> Self {
+        Self::internal(error.as_ref())
+    }
+}
+
+/// The name of the constraint a database error violates, if it is one.
+#[must_use]
+pub fn violated_constraint(error: &sqlx::Error) -> Option<&str> {
+    error
+        .as_database_error()
+        .and_then(|error| error.constraint())
 }
 
 impl IntoResponse for AppError {

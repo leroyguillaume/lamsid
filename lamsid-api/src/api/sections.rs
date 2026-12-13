@@ -2,7 +2,7 @@ use aide::axum::{
     ApiRouter,
     routing::{get_with, post_with, put_with},
 };
-use axum::{Json, response::NoContent};
+use axum::{Json, extract::State, response::NoContent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -10,11 +10,14 @@ use validator::Validate;
 
 use super::{
     AppState, TAG_AUTHORING, TAG_CATALOGUE,
+    content::{
+        AudioScope, Child, Parent, audio_keys_below, load_section_questions, lock_for_append,
+        reorder, visible_course_of,
+    },
     courses::CoursePath,
-    error::AppError,
+    error::{AppError, ProblemCode, violated_constraint},
     extract::{AdminRole, ApiPath, Session, ValidJson},
     lessons::LessonOutlineResponse,
-    not_implemented,
     questions::QuestionResponse,
     respond::{Created, OperationDocs},
 };
@@ -138,47 +141,167 @@ pub fn routes() -> ApiRouter<AppState> {
 }
 
 async fn create_section(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<CoursePath>,
-    ValidJson(_body): ValidJson<CreateSectionRequest>,
+    ApiPath(path): ApiPath<CoursePath>,
+    ValidJson(body): ValidJson<CreateSectionRequest>,
 ) -> Result<Created<SectionResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let (course_id, position) = lock_for_append(&mut tx, Child::Section, path.course_id).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "INSERT INTO sections (course_id, position, title) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(course_id)
+    .bind(position)
+    .bind(&body.title)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    tracing::debug!(section_id = %id, %course_id, "section created");
+    Ok(Created {
+        location: format!("/v1/sections/{id}"),
+        body: SectionResponse {
+            id,
+            course_id,
+            title: body.title,
+            lessons: Vec::new(),
+            questions: Vec::new(),
+        },
+    })
 }
 
 async fn get_section(
-    _session: Session,
-    ApiPath(_path): ApiPath<SectionPath>,
+    State(state): State<AppState>,
+    session: Session,
+    ApiPath(path): ApiPath<SectionPath>,
 ) -> Result<Json<SectionResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    visible_course_of(&mut tx, Parent::Section, path.section_id, session.role)
+        .await?
+        .ok_or_else(AppError::not_found)?;
+    let section = load_section(&mut tx, path.section_id).await?;
+    tx.commit().await?;
+    Ok(Json(section))
+}
+
+async fn load_section(
+    conn: &mut sqlx::PgConnection,
+    section_id: Uuid,
+) -> Result<SectionResponse, AppError> {
+    let section: Option<(Uuid, String)> =
+        sqlx::query_as("SELECT course_id, title FROM sections WHERE id = $1")
+            .bind(section_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let (course_id, title) = section.ok_or_else(AppError::not_found)?;
+    let lessons: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT id, title FROM lessons WHERE section_id = $1 ORDER BY position")
+            .bind(section_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    let questions = load_section_questions(conn, &[section_id])
+        .await?
+        .remove(&section_id)
+        .unwrap_or_default();
+    Ok(SectionResponse {
+        id: section_id,
+        course_id,
+        title,
+        lessons: lessons
+            .into_iter()
+            .map(|(id, title)| LessonOutlineResponse { id, title })
+            .collect(),
+        questions,
+    })
 }
 
 async fn update_section(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<SectionPath>,
-    ValidJson(_body): ValidJson<UpdateSectionRequest>,
+    ApiPath(path): ApiPath<SectionPath>,
+    ValidJson(body): ValidJson<UpdateSectionRequest>,
 ) -> Result<Json<SectionResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let updated = sqlx::query("UPDATE sections SET title = $2 WHERE id = $1")
+        .bind(path.section_id)
+        .bind(&body.title)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if updated == 0 {
+        return Err(AppError::not_found());
+    }
+    let section = load_section(&mut tx, path.section_id).await?;
+    tx.commit().await?;
+    Ok(Json(section))
 }
 
 async fn delete_section(
-    _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<SectionPath>,
+    State(state): State<AppState>,
+    session: Session<AdminRole>,
+    ApiPath(path): ApiPath<SectionPath>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let audio_keys = audio_keys_below(&mut tx, AudioScope::Section, path.section_id).await?;
+    let deleted = sqlx::query("DELETE FROM sections WHERE id = $1")
+        .bind(path.section_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(element_in_use)?
+        .rows_affected();
+    tx.commit().await.map_err(element_in_use)?;
+    if deleted > 0 {
+        tracing::info!(section_id = %path.section_id, user_id = %session.user_id, "section deleted");
+        state.audio.delete_quietly(&audio_keys).await;
+    }
+    Ok(NoContent)
+}
+
+/// Maps the failure to delete an element a question still uses.
+#[must_use]
+pub fn element_in_use(error: sqlx::Error) -> AppError {
+    match violated_constraint(&error) {
+        Some("questions_source_element_fkey" | "choices_element_fkey") => {
+            AppError::new(ProblemCode::ElementInUse)
+        }
+        _ => AppError::from(error),
+    }
 }
 
 async fn update_lesson_order(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<SectionPath>,
-    ValidJson(_body): ValidJson<UpdateLessonOrderRequest>,
+    ApiPath(path): ApiPath<SectionPath>,
+    ValidJson(body): ValidJson<UpdateLessonOrderRequest>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    reorder(
+        &mut tx,
+        Child::Lesson,
+        path.section_id,
+        &body.lesson_ids,
+        "lessonIds",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(NoContent)
 }
 
 async fn update_question_order(
+    State(state): State<AppState>,
     _session: Session<AdminRole>,
-    ApiPath(_path): ApiPath<SectionPath>,
-    ValidJson(_body): ValidJson<UpdateQuestionOrderRequest>,
+    ApiPath(path): ApiPath<SectionPath>,
+    ValidJson(body): ValidJson<UpdateQuestionOrderRequest>,
 ) -> Result<NoContent, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    reorder(
+        &mut tx,
+        Child::Question,
+        path.section_id,
+        &body.question_ids,
+        "questionIds",
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(NoContent)
 }

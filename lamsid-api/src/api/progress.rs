@@ -2,20 +2,26 @@ use aide::axum::{
     ApiRouter,
     routing::{get_with, post_with},
 };
-use axum::Json;
+use std::collections::HashMap;
+
+use axum::{Json, extract::State, http::StatusCode};
 use chrono::{DateTime, NaiveDate, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sqlx::AssertSqlSafe;
+use sqlx::PgConnection;
 use uuid::Uuid;
 use validator::{Validate, ValidationError};
 
 use super::{
     AppState, TAG_PROGRESS,
+    content::{COURSE_COLUMNS, CourseRow, sees_drafts, visible_course},
     courses::{CoursePath, CourseResponse},
     error::AppError,
     extract::{ApiPath, ListQuery, NoFilter, Session, ValidJson},
-    not_implemented,
+    gamification::award_badges,
     pagination::Page,
+    respond::JsonWithStatus,
 };
 
 /// The caller's enrollment in a course and where they stand in it.
@@ -157,32 +163,332 @@ pub fn routes() -> ApiRouter<AppState> {
         )
 }
 
+#[derive(sqlx::FromRow)]
+struct EnrollmentRow {
+    #[sqlx(flatten)]
+    course: CourseRow,
+    enrolled_at: DateTime<Utc>,
+    completed_at: Option<DateTime<Utc>>,
+}
+
+const ENROLLMENT_FROM: &str = "enrollments JOIN courses ON courses.id = enrollments.course_id \
+     WHERE enrollments.user_id = $1 AND ($2 OR courses.status = 'published')";
+
 async fn list_enrollments(
-    _session: Session,
-    _query: ListQuery<NoFilter>,
+    State(state): State<AppState>,
+    session: Session,
+    query: ListQuery<NoFilter>,
 ) -> Result<Json<Page<EnrollmentResponse>>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let drafts = sees_drafts(session.role);
+    let total: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT count(*) FROM {ENROLLMENT_FROM}"
+    )))
+    .bind(session.user_id)
+    .bind(drafts)
+    .fetch_one(&mut *tx)
+    .await?;
+    let rows: Vec<EnrollmentRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {COURSE_COLUMNS}, enrollments.enrolled_at, enrollments.completed_at \
+         FROM {ENROLLMENT_FROM} ORDER BY enrollments.enrolled_at DESC, courses.id \
+         LIMIT $3 OFFSET $4"
+    )))
+    .bind(session.user_id)
+    .bind(drafts)
+    .bind(query.page.limit())
+    .bind(query.page.offset())
+    .fetch_all(&mut *tx)
+    .await?;
+    let course_ids: Vec<Uuid> = rows.iter().map(|row| row.course.id).collect();
+    let mut progress = section_progress(&mut tx, session.user_id, &course_ids).await?;
+    tx.commit().await?;
+    let items = rows
+        .into_iter()
+        .map(|row| {
+            let sections = progress.remove(&row.course.id).unwrap_or_default();
+            enrollment_response(row, sections)
+        })
+        .collect();
+    Ok(Json(Page::new(items, &query.page, total)))
 }
 
 async fn get_enrollment(
-    _session: Session,
-    ApiPath(_path): ApiPath<CoursePath>,
+    State(state): State<AppState>,
+    session: Session,
+    ApiPath(path): ApiPath<CoursePath>,
 ) -> Result<Json<EnrollmentResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    let enrollment = load_enrollment(&mut tx, &session, path.course_id)
+        .await?
+        .ok_or_else(AppError::not_found)?;
+    tx.commit().await?;
+    Ok(Json(enrollment))
 }
 
 async fn put_enrollment(
-    _session: Session,
-    ApiPath(_path): ApiPath<CoursePath>,
-) -> Result<Json<EnrollmentResponse>, AppError> {
-    not_implemented().await
+    State(state): State<AppState>,
+    session: Session,
+    ApiPath(path): ApiPath<CoursePath>,
+) -> Result<JsonWithStatus<EnrollmentResponse>, AppError> {
+    let mut tx = state.pool.begin().await?;
+    visible_course(&mut tx, path.course_id, session.role)
+        .await?
+        .ok_or_else(AppError::not_found)?;
+    let enrolled = sqlx::query(
+        "INSERT INTO enrollments (user_id, course_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(session.user_id)
+    .bind(path.course_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    let enrollment = load_enrollment(&mut tx, &session, path.course_id)
+        .await?
+        .ok_or_else(AppError::not_found)?;
+    tx.commit().await?;
+    if enrolled {
+        tracing::debug!(user_id = %session.user_id, course_id = %path.course_id, "enrolled");
+    }
+    Ok(JsonWithStatus {
+        status: if enrolled {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
+        body: enrollment,
+    })
+}
+
+async fn load_enrollment(
+    conn: &mut PgConnection,
+    session: &Session,
+    course_id: Uuid,
+) -> Result<Option<EnrollmentResponse>, AppError> {
+    let row: Option<EnrollmentRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {COURSE_COLUMNS}, enrollments.enrolled_at, enrollments.completed_at \
+         FROM {ENROLLMENT_FROM} AND enrollments.course_id = $3"
+    )))
+    .bind(session.user_id)
+    .bind(sees_drafts(session.role))
+    .bind(course_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let sections = section_progress(conn, session.user_id, &[course_id])
+        .await?
+        .remove(&course_id)
+        .unwrap_or_default();
+    Ok(Some(enrollment_response(row, sections)))
+}
+
+fn enrollment_response(
+    row: EnrollmentRow,
+    sections: Vec<SectionProgressResponse>,
+) -> EnrollmentResponse {
+    EnrollmentResponse {
+        course: row.course.into(),
+        enrolled_at: row.enrolled_at,
+        completed_at: row.completed_at,
+        sections,
+    }
+}
+
+/// A section and when the user first passed it.
+type SectionPass = (Uuid, Option<DateTime<Utc>>);
+
+/// Where the user stands in each section of the courses, in order.
+async fn section_progress(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    course_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<SectionProgressResponse>>, AppError> {
+    let rows: Vec<(Uuid, Uuid, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT sections.course_id, sections.id, \
+         (SELECT min(completed_at) FROM quiz_attempts \
+          WHERE user_id = $1 AND section_id = sections.id AND passed) \
+         FROM sections WHERE course_id = ANY($2) ORDER BY course_id, position",
+    )
+    .bind(user_id)
+    .bind(course_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut by_course: HashMap<Uuid, Vec<SectionPass>> = HashMap::new();
+    for (course_id, section_id, passed_at) in rows {
+        by_course
+            .entry(course_id)
+            .or_default()
+            .push((section_id, passed_at));
+    }
+    Ok(by_course
+        .into_iter()
+        .map(|(course_id, sections)| {
+            let passed: Vec<bool> = sections.iter().map(|(_, at)| at.is_some()).collect();
+            let progress = sections
+                .into_iter()
+                .zip(unlocked(&passed))
+                .map(
+                    |((section_id, passed_at), unlocked)| SectionProgressResponse {
+                        section_id,
+                        unlocked,
+                        passed_at,
+                    },
+                )
+                .collect();
+            (course_id, progress)
+        })
+        .collect())
+}
+
+/// Which sections are unlocked, given which are passed, in course order: the
+/// first, any after a passed one, any before a passed one, and the passed
+/// ones themselves.
+fn unlocked(passed: &[bool]) -> Vec<bool> {
+    let last_passed = passed.iter().rposition(|passed| *passed);
+    (0..passed.len())
+        .map(|index| {
+            index == 0
+                || passed[index]
+                || passed[index - 1]
+                || last_passed.is_some_and(|last| index < last)
+        })
+        .collect()
 }
 
 async fn create_quiz_attempts(
-    _session: Session,
-    ValidJson(_body): ValidJson<CreateQuizAttemptsRequest>,
+    State(state): State<AppState>,
+    session: Session,
+    ValidJson(body): ValidJson<CreateQuizAttemptsRequest>,
 ) -> Result<Json<CreateQuizAttemptsResponse>, AppError> {
-    not_implemented().await
+    let mut tx = state.pool.begin().await?;
+    // Batches of one user queue here, so that two of them cannot both award
+    // the 50 XP of a first pass.
+    sqlx::query("SELECT FROM users WHERE id = $1 FOR UPDATE")
+        .bind(session.user_id)
+        .execute(&mut *tx)
+        .await?;
+    let mut results = Vec::with_capacity(body.attempts.len());
+    for attempt in &body.attempts {
+        let outcome = record_attempt(&mut tx, session.user_id, attempt).await?;
+        tracing::debug!(attempt_id = %attempt.id, ?outcome, "quiz attempt received");
+        results.push(QuizAttemptResultResponse {
+            id: attempt.id,
+            outcome,
+        });
+    }
+    award_badges(&mut tx, session.user_id).await?;
+    tx.commit().await?;
+    Ok(Json(CreateQuizAttemptsResponse { results }))
+}
+
+async fn record_attempt(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    attempt: &QuizAttemptRequest,
+) -> Result<QuizAttemptOutcome, AppError> {
+    let recorded: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM quiz_attempts WHERE user_id = $1 AND id = $2)",
+    )
+    .bind(user_id)
+    .bind(attempt.id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if recorded {
+        return Ok(QuizAttemptOutcome::Recorded);
+    }
+    let course_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT course_id FROM sections WHERE id = $1")
+            .bind(attempt.section_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(course_id) = course_id else {
+        return Ok(QuizAttemptOutcome::SectionNotFound);
+    };
+    sqlx::query(
+        "INSERT INTO enrollments (user_id, course_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(course_id)
+    .execute(&mut *conn)
+    .await?;
+    let passed = u64::from(attempt.score) * 5 >= u64::from(attempt.question_count) * 4;
+    let xp = if passed {
+        let passed_before: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM quiz_attempts \
+             WHERE user_id = $1 AND section_id = $2 AND xp_awarded = 50)",
+        )
+        .bind(user_id)
+        .bind(attempt.section_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if passed_before {
+            LATER_PASS_XP
+        } else {
+            FIRST_PASS_XP
+        }
+    } else {
+        0
+    };
+    sqlx::query(
+        "INSERT INTO quiz_attempts (user_id, id, course_id, section_id, score, question_count, \
+         completed_at, local_date, xp_awarded) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(user_id)
+    .bind(attempt.id)
+    .bind(course_id)
+    .bind(attempt.section_id)
+    .bind(i32::try_from(attempt.score).unwrap_or(i32::MAX))
+    .bind(i32::try_from(attempt.question_count).unwrap_or(i32::MAX))
+    .bind(attempt.completed_at)
+    .bind(attempt.local_date)
+    .bind(xp)
+    .execute(&mut *conn)
+    .await?;
+    if passed {
+        complete_course_if_passed(conn, user_id, course_id).await?;
+    }
+    Ok(QuizAttemptOutcome::Recorded)
+}
+
+const FIRST_PASS_XP: i32 = 50;
+const LATER_PASS_XP: i32 = 10;
+
+/// Sets the enrollment's `completed_at`, unless already set, once every
+/// section of the course is passed: to when the last of them was first
+/// passed.
+async fn complete_course_if_passed(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    course_id: Uuid,
+) -> Result<(), AppError> {
+    let completed = sqlx::query(
+        "UPDATE enrollments SET completed_at = ( \
+             SELECT max(first_pass) FROM ( \
+                 SELECT min(quiz_attempts.completed_at) AS first_pass FROM quiz_attempts \
+                 JOIN sections ON sections.id = quiz_attempts.section_id \
+                 WHERE quiz_attempts.user_id = $1 AND sections.course_id = $2 \
+                 AND quiz_attempts.passed GROUP BY sections.id \
+             ) AS first_passes \
+         ) \
+         WHERE user_id = $1 AND course_id = $2 AND completed_at IS NULL \
+         AND NOT EXISTS ( \
+             SELECT FROM sections WHERE course_id = $2 AND NOT EXISTS ( \
+                 SELECT FROM quiz_attempts WHERE user_id = $1 \
+                 AND section_id = sections.id AND passed \
+             ) \
+         )",
+    )
+    .bind(user_id)
+    .bind(course_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    if completed > 0 {
+        tracing::info!(%user_id, %course_id, "course completed");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -198,6 +504,21 @@ mod tests {
             completed_at: DateTime::UNIX_EPOCH,
             local_date: NaiveDate::MIN,
         }
+    }
+
+    #[test]
+    fn unlocks_the_first_section_and_the_one_after_a_pass() {
+        assert_eq!(unlocked(&[false, false, false]), [true, false, false]);
+        assert_eq!(unlocked(&[true, false, false]), [true, true, false]);
+        assert_eq!(unlocked(&[]), Vec::<bool>::new());
+    }
+
+    #[test]
+    fn unlocks_every_section_before_a_pass_further_on() {
+        assert_eq!(
+            unlocked(&[false, false, false, true, false, false]),
+            [true, true, true, true, true, false]
+        );
     }
 
     #[test]

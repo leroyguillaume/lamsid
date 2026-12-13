@@ -5,6 +5,7 @@ use clap::Parser;
 use lamsid_api::{
     AppState,
     config::{Cli, Command, HealthcheckArgs, LogFormat, ServeArgs},
+    storage::{self, AudioStore},
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio::{
@@ -47,7 +48,17 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         .context("failed to apply the database migrations")?;
     tracing::info!("database migrations applied");
 
-    let app = lamsid_api::app(AppState::new(pool.clone()));
+    if let (Some(email), Some(password)) = (
+        &args.super_admin.super_admin_email,
+        &args.super_admin.super_admin_password,
+    ) {
+        lamsid_api::accounts::upsert_super_admin(&pool, email, password).await?;
+    }
+
+    storage::ensure_bucket(&args.storage).await?;
+    let audio = AudioStore::s3(&args.storage)?;
+
+    let app = lamsid_api::app(AppState::new(pool.clone(), audio));
     let listener = TcpListener::bind(args.bind_addr)
         .await
         .with_context(|| format!("failed to bind {}", args.bind_addr))?;

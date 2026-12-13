@@ -12,7 +12,9 @@ use aide::{
 use axum::{
     Json,
     body::Bytes,
-    extract::{FromRequest, FromRequestParts, Path, Query, Request},
+    extract::{
+        FromRequest, FromRequestParts, Multipart, Path, Query, Request, multipart::MultipartError,
+    },
     http::request::Parts,
 };
 use schemars::{JsonSchema, json_schema};
@@ -21,9 +23,9 @@ use uuid::Uuid;
 use validator::Validate;
 
 use super::{
-    error::{AppError, problem_response},
-    not_implemented,
+    error::{AppError, ProblemCode, problem_response},
     pagination::PageQuery,
+    session::CurrentUser,
     users::Role,
 };
 
@@ -196,7 +198,7 @@ impl Access for SuperAdminRole {
 pub struct Session<A: Access = AnyRole> {
     pub user_id: Uuid,
     pub role: Role,
-    access: PhantomData<A>,
+    access: PhantomData<fn() -> A>,
 }
 
 impl<A: Access> Session<A> {
@@ -217,8 +219,25 @@ where
 {
     type Rejection = AppError;
 
-    async fn from_request_parts(_parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        not_implemented().await
+    fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> impl Future<Output = Result<Self, Self::Rejection>> + Send {
+        std::future::ready(Self::from_extensions(parts))
+    }
+}
+
+impl<A: Access> Session<A> {
+    fn from_extensions(parts: &Parts) -> Result<Self, AppError> {
+        let user = parts
+            .extensions
+            .get::<CurrentUser>()
+            .ok_or_else(|| AppError::new(ProblemCode::NotAuthenticated))?;
+        if A::REQUIRED.is_some_and(|required| user.role < required) {
+            tracing::debug!(user_id = %user.user_id, role = ?user.role, "role too low");
+            return Err(AppError::new(ProblemCode::Forbidden));
+        }
+        Ok(Self::new(user.user_id, user.role))
     }
 }
 
@@ -263,6 +282,25 @@ impl<A: Access> OperationInput for Session<A> {
     }
 }
 
+fn multipart_error(error: &MultipartError) -> AppError {
+    let code = if error.status() == axum::http::StatusCode::PAYLOAD_TOO_LARGE {
+        ProblemCode::PayloadTooLarge
+    } else {
+        ProblemCode::MalformedRequest
+    };
+    AppError::new(code).with_detail(error.body_text())
+}
+
+/// An `audio/*` media type that is also a valid header value, since it is
+/// served back as the `Content-Type` of the file.
+fn is_audio_type(content_type: &str) -> bool {
+    content_type.len() <= 255
+        && content_type
+            .strip_prefix("audio/")
+            .is_some_and(|rest| !rest.is_empty())
+        && axum::http::HeaderValue::from_str(content_type).is_ok()
+}
+
 /// The largest audio file accepted, in bytes.
 pub const AUDIO_MAX_BYTES: usize = 10 * 1024 * 1024;
 
@@ -280,8 +318,48 @@ where
 {
     type Rejection = AppError;
 
-    async fn from_request(_req: Request, _state: &S) -> Result<Self, Self::Rejection> {
-        not_implemented().await
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let mut multipart = Multipart::from_request(req, state)
+            .await
+            .map_err(|rejection| {
+                AppError::new(ProblemCode::UnsupportedMediaType).with_detail(rejection.body_text())
+            })?;
+        while let Some(mut field) = multipart
+            .next_field()
+            .await
+            .map_err(|error| multipart_error(&error))?
+        {
+            if field.name() != Some("file") {
+                continue;
+            }
+            let content_type = field
+                .content_type()
+                .filter(|content_type| is_audio_type(content_type))
+                .ok_or_else(|| {
+                    AppError::new(ProblemCode::UnsupportedMediaType)
+                        .with_detail("the file is not audio/*")
+                })?
+                .to_owned();
+            let mut bytes = Vec::new();
+            while let Some(chunk) = field
+                .chunk()
+                .await
+                .map_err(|error| multipart_error(&error))?
+            {
+                if bytes.len() + chunk.len() > AUDIO_MAX_BYTES {
+                    return Err(AppError::new(ProblemCode::PayloadTooLarge));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            if bytes.is_empty() {
+                return Err(AppError::invalid_field("file", "length"));
+            }
+            return Ok(Self {
+                content_type,
+                bytes: Bytes::from(bytes),
+            });
+        }
+        Err(AppError::invalid_field("file", "required"))
     }
 }
 

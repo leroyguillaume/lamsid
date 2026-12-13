@@ -43,10 +43,10 @@ The setup works when the hooks pass on the whole repository:
 task lint
 ```
 
-Then start PostgreSQL:
+Then start PostgreSQL and SeaweedFS:
 
 ```sh
-docker compose up -d postgres
+docker compose up -d postgres seaweedfs
 ```
 
 Run the API:
@@ -58,8 +58,9 @@ cargo run -p lamsid-api -- serve
 Then, in a second terminal, run the web app as [its README](lamsid-web/README.md#usage)
 describes.
 
-[.cargo/config.toml](.cargo/config.toml) gives `cargo run` and `cargo test` the database URL and
-the listen address of this local stack; a variable set in your environment takes precedence.
+[.cargo/config.toml](.cargo/config.toml) gives `cargo run` and `cargo test` the database URL, the
+S3 endpoint, a `super_admin` account and the listen address of this local stack; a variable set in
+your environment takes precedence.
 
 The `postgres_data` volume is tied to the PostgreSQL major version: after a major bump, recreate it
 with `docker compose down -v`.
@@ -67,7 +68,8 @@ with `docker compose down -v`.
 ## Running the tests
 
 The API tests need the Compose PostgreSQL running (`docker compose up -d postgres`): each
-integration test gets a fresh database, with the migrations applied, through `#[sqlx::test]`.
+integration test gets a fresh database, with the migrations applied, through `#[sqlx::test]`, and
+an in-memory audio store in place of S3.
 
 ```sh
 task test
@@ -85,7 +87,9 @@ task test:web -- home
 ```
 
 - **API integration tests** in [lamsid-api/tests/](lamsid-api/tests/) drive the HTTP router
-  against PostgreSQL.
+  against PostgreSQL: [api.rs](lamsid-api/tests/api.rs) by resource, as a user, an admin or the
+  super admin, and [schema.rs](lamsid-api/tests/schema.rs) the rules the schema enforces on its
+  own.
 - **Web tests** (Vitest and Testing Library) live in
   [lamsid-web/src/\_\_tests\_\_/](lamsid-web/src/__tests__/) and run in jsdom;
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered
