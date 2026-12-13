@@ -32,7 +32,7 @@ describe("lesson", () => {
 
 		await user.click(screen.getByRole("button", { name: fr.common.listen }));
 		expect(
-			screen.getByRole("button", { name: fr.common.pause }),
+			await screen.findByRole("button", { name: fr.common.pause }),
 		).toBeInTheDocument();
 	});
 
