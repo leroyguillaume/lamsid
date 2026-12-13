@@ -1,0 +1,6 @@
+[sqlfluff]
+dialect = postgres
+templater = raw
+max_line_length = 100
+# The schema deliberately names columns `role`, `position` and `text`.
+exclude_rules = RF04, RF06

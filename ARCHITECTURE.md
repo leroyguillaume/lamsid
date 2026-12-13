@@ -35,6 +35,7 @@ OpenAPI document from the router. It owns the database schema and applies its mi
 ([lamsid-api/migrations/](lamsid-api/migrations/)), embedded in the binary, on start-up, before it
 listens. It serves:
 
+- `/v1/…`, the product API, described under [API](#api);
 - `/openapi.json`, the generated OpenAPI document;
 - `/docs`, the Scalar reference rendering it;
 - `/healthz`, which answers `200` while the database answers a query and `503` otherwise.
@@ -63,6 +64,119 @@ The store of the API's data, owned by `lamsid-api` through its migrations.
 The S3-compatible object store of the stack, where audio files belong: they are large, immutable
 once recorded, and served as they are, which an object store does better than a database. No
 component reads or writes it: the API holds no S3 client.
+
+## API
+
+The routes live in [lamsid-api/src/api/](lamsid-api/src/api/), one module per resource, and the
+OpenAPI document generated from them is the reference: every operation carries an `operationId`,
+one of seven tags (authentication, user management, course authoring, catalogue, offline,
+progress, gamification), and the least role it requires as `x-required-role`.
+
+- **Versioned paths.** Every operation sits under `/v1`. Within a version only additive changes
+  land; clients ignore fields they do not know.
+- **Resources, not actions.** Content is addressed flat — `/v1/courses/{courseId}`,
+  `/v1/sections/{sectionId}`, `/v1/lessons/{lessonId}`, `/v1/elements/{elementId}`,
+  `/v1/questions/{questionId}` — and created under its parent (`POST
+  /v1/lessons/{lessonId}/elements`). The order of children is a resource of its own
+  (`PUT /v1/lessons/{lessonId}/element-order`), so a reorder is one idempotent request. The
+  caller's own data hangs under `/v1/users/me`.
+- **Whole documents for reading.** A course comes with its outline, a section with its lessons
+  and its quiz, a lesson with its elements: a screen is one request. The size of these documents
+  is bounded by what an admin writes, so they are not paginated; the lists of courses, users and
+  enrollments are, with `page` and `perPage`.
+- **A cookie session.** Signing up or in sets the `lamsid_session` cookie (`HttpOnly`,
+  `SameSite=Lax`), which lasts 30 days from the last request that used it; the database stores
+  only a SHA-256 digest of its token. Roles are ordered: `admin` can do what `user` can,
+  `super_admin` what `admin` can.
+- **One error shape.** Every failure is an RFC 9457 `application/problem+json` body whose `code`
+  (`validation_failed`, `element_in_use`, …) is what clients branch on; a validation failure lists
+  the offending fields by their path in the request.
+- **Audio through the API.** An admin's file and a recording made in the browser reach the same
+  route, `PUT /v1/elements/{elementId}/audio`, as a `multipart/form-data` part of at most
+  10 MiB, stored and served with the type it was sent with. Each upload is a new audio with a new
+  id, so `GET /v1/audios/{audioId}` is immutable and cached as such.
+
+## State and persistence
+
+PostgreSQL holds everything but the audio bytes, which belong in the S3 bucket under each audio's
+`storage_key`.
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "signs in with"
+    users ||--o{ enrollments : "enrolls in"
+    users ||--o{ user_badges : "earns"
+    courses ||--o{ sections : "holds, in order"
+    sections ||--o{ lessons : "holds, in order"
+    lessons ||--o{ elements : "holds, in order"
+    elements ||--o| audios : "has"
+    sections ||--o{ questions : "quiz, in order"
+    questions ||--|{ choices : "offers"
+    elements ||--o{ questions : "is the source of"
+    elements ||--o{ choices : "is the audio of"
+    courses ||--o{ enrollments : "has"
+    enrollments ||--o{ quiz_attempts : "records"
+    sections |o--o{ quiz_attempts : "is attempted in"
+```
+
+- **A course** is `arabic`, with a `variant` (`literary` or `darija`), or `islam`, without one.
+  It is a `draft` or `published`; users see published courses only. There is no review step.
+- **A section** holds lessons then a quiz; **a lesson** is a page of **elements**, each of one
+  kind: a `letter` (its four forms and one audio, `arabic` courses only), a `phrase` (Arabic,
+  translation, optional transliteration, one audio), a `verse` (surah and verse numbers, Warsh
+  text, translation, one audio, `islam` courses only) or a `text` (a French paragraph, never in a
+  quiz).
+- **A question** of a quiz names a source element (`letter`, `phrase` or `verse`) and a kind:
+  `audio_to_text`, `text_to_audio`, `text_to_translation` or `audio_to_translation`. Its choices
+  are written by hand, exactly one correct; a `text_to_audio` choice is the audio of an element
+  of the same course, any other choice a text.
+- **An enrollment** ties a user to a course; **a quiz attempt** belongs to an enrollment.
+- **`courses.content_version`** is the version of the offline package: triggers bump it on any
+  change to the course's content, so a client holding a package with another version knows an
+  update exists.
+
+The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rules SQL can carry:
+
+- tables below a course repeat its `course_id`, and those whose rules depend on a kind repeat it,
+  so that composite foreign keys enforce "an element of the same course" and "a `letter` only in
+  an `arabic` course" — the kinds follow a change upstream through `ON UPDATE CASCADE`, which
+  makes a course's kind change fail while it holds an element the new kind forbids;
+- each element kind fills its own columns and leaves the others null, checked per kind;
+- a question has at least two choices and exactly one correct, checked at commit by a deferred
+  constraint trigger, since a question and its choices are written together;
+- positions are unique per parent, deferred so that a reorder rewrites them in one transaction;
+- there is one `super_admin`, and emails are stored lower-cased, unique;
+- an enrollment's `completed_at`, once set, never changes;
+- an attempt's `passed` is computed from its score, and the 50 XP of a first pass can be awarded
+  once per user and section.
+
+## Learning rules
+
+- **Passing.** An attempt passes at 80 % of the quiz's questions; attempts are unlimited, and the
+  client shuffles questions and choices for each. A section is passed from its first passing
+  attempt.
+- **The client scores.** The quiz, correct answers included, is part of what the client
+  downloads, and the server records the score it is sent. Nothing is at stake that would make
+  cheating worth preventing, and scoring on the device is what lets a quiz run offline.
+- **Unlocking.** A section is unlocked when it is the first of its course, when the previous one
+  is passed, or when any later one is passed. Nothing ever locks again. Reading a lesson is not
+  tracked: only quizzes move a user forward. Courses have no prerequisites.
+- **Completion.** A course is completed when all its sections are passed; `completed_at` is set
+  then and kept, even if sections are added afterwards.
+- **XP.** The first pass of a section earns 50 XP, every later pass of it 10. The XP is stored on
+  the attempt that earned it, so it survives the deletion of the section, whose attempts only lose
+  their `section_id`.
+- **Streak.** The number of consecutive days, as the device's calendar counts them
+  (`local_date`), with at least one finished attempt. The server reports the latest run and its
+  last day; whether it is still alive depends on the client's today.
+- **Badges.** A fixed list in the code, awarded once and kept: first section passed, first
+  course completed, ten sections passed, a 7-day streak, a 30-day streak. There is no leaderboard
+  and no lives.
+- **Offline.** "Download this course" fetches the course's package and every audio it lists.
+  Attempts made offline are queued with an id the client generates, and sent in batches of at
+  most 100 when the network returns; an id already recorded is not recorded again, so a batch can
+  be resent after a lost response. An attempt enrolls its user in the course if they were not.
+  The admin side works online only.
 
 ## Data flow
 
@@ -94,8 +208,15 @@ forwards it to `lamsid-api`.
   PNG icons, maskable and Apple touch icons included, are rendered from it at build time, so no
   raster is committed and none can drift from it.
 
+- **Admins and users read the same resources.** A course, a section or a lesson has one
+  representation, correct answers included, since the client needs them to score; the role only
+  decides which courses are visible. Authoring adds write operations, never a second model.
+
 ## Invariants and constraints
 
+- Content and progress rules hold in the schema itself, as
+  [State and persistence](#state-and-persistence) lists, whatever code writes to it.
+- The server never computes a quiz score: it trusts the client's.
 - Only `lamsid-api` connects to PostgreSQL, and only its migrations change the schema.
 - No string shown to a user is written outside [lamsid-web/src/i18n/](lamsid-web/src/i18n/).
 - The service worker never answers `/api/…` or `/healthz`.
@@ -104,4 +225,5 @@ forwards it to `lamsid-api`.
 ## Limitations
 
 - The interface exists in French only.
+- The server sends no email: there is no password reset and no email verification.
 - The stack runs from Docker Compose only: there is no other deployment target.

@@ -121,6 +121,7 @@ Most hooks either fix the file, to be staged again, or name what to fix. These n
 | --- | --- |
 | `renovate-config-validator` | it names the faulty key of [renovate.json](renovate.json); `npx --package renovate -- renovate-config-validator --migrate` rewrites a renamed option |
 | `biome-check`, `tsc` | they run the versions installed in the web app: run `task setup` if they are missing. Biome fixes what it can |
+| `sqlfluff-lint` | it reports without fixing, rule by rule, against [.sqlfluff](.sqlfluff): reformat the migration as it says |
 | `trivy-dockerfile-api`, `trivy-dockerfile-web` | fix the Dockerfile: a finding is never ignored |
 | `no-co-authors` | it checks the commit message, so `task lint` does not run it: remove the co-author or "generated with" line |
 

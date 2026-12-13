@@ -1,0 +1,303 @@
+use aide::{
+    OperationOutput,
+    generate::GenContext,
+    openapi::{MediaType, Operation, Response, SchemaObject, StatusCode as ApiStatusCode},
+};
+use axum::{
+    Json,
+    extract::rejection::{JsonRejection, PathRejection, QueryRejection},
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
+use schemars::JsonSchema;
+use serde::Serialize;
+use validator::{ValidationErrors, ValidationErrorsKind};
+
+/// Stable, machine-readable identifier of a problem. Clients branch on it,
+/// never on `title` or `detail`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemCode {
+    MalformedRequest,
+    NotAuthenticated,
+    InvalidCredentials,
+    Forbidden,
+    NotFound,
+    EmailTaken,
+    SuperAdminLocked,
+    KindNotAllowed,
+    ElementInUse,
+    PayloadTooLarge,
+    UnsupportedMediaType,
+    ValidationFailed,
+    InternalError,
+    NotImplemented,
+}
+
+impl ProblemCode {
+    #[must_use]
+    pub fn status(self) -> StatusCode {
+        match self {
+            Self::MalformedRequest => StatusCode::BAD_REQUEST,
+            Self::NotAuthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::EmailTaken
+            | Self::SuperAdminLocked
+            | Self::KindNotAllowed
+            | Self::ElementInUse => StatusCode::CONFLICT,
+            Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::ValidationFailed => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::NotImplemented => StatusCode::NOT_IMPLEMENTED,
+        }
+    }
+}
+
+/// An error, as RFC 9457 `application/problem+json`. `type` is always
+/// omitted, which RFC 9457 reads as `about:blank`: `code` identifies the
+/// problem.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(extend("example" = serde_json::json!({
+    "title": "Unprocessable Entity",
+    "status": 422,
+    "code": "validation_failed",
+    "errors": [{ "field": "choices[1].text", "code": "length" }],
+})))]
+pub struct Problem {
+    /// The reason phrase of `status`.
+    pub title: String,
+    pub status: u16,
+    pub code: ProblemCode,
+    /// A human-readable explanation of this occurrence, in English.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// The fields that failed validation, for `validation_failed`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<FieldError>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldError {
+    /// Path of the field in the request, as sent: `title`, `choices[1].text`.
+    pub field: String,
+    /// The rule the value breaks: `length`, `range`, `email`, …
+    pub code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// The error every handler and extractor returns; it renders as a [`Problem`].
+#[derive(Debug)]
+pub struct AppError {
+    code: ProblemCode,
+    detail: Option<String>,
+    errors: Vec<FieldError>,
+}
+
+impl AppError {
+    #[must_use]
+    pub fn new(code: ProblemCode) -> Self {
+        Self {
+            code,
+            detail: None,
+            errors: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    #[must_use]
+    pub fn not_implemented() -> Self {
+        Self::new(ProblemCode::NotImplemented)
+    }
+
+    #[must_use]
+    pub fn code(&self) -> ProblemCode {
+        self.code
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> axum::response::Response {
+        let status = self.code.status();
+        let problem = Problem {
+            title: status.canonical_reason().unwrap_or_default().to_owned(),
+            status: status.as_u16(),
+            code: self.code,
+            detail: self.detail,
+            errors: self.errors,
+        };
+        (
+            status,
+            [(header::CONTENT_TYPE, PROBLEM_CONTENT_TYPE)],
+            Json(problem),
+        )
+            .into_response()
+    }
+}
+
+pub const PROBLEM_CONTENT_TYPE: &str = "application/problem+json";
+
+/// The documentation of a problem response.
+pub fn problem_response(ctx: &mut GenContext, description: &str) -> Response {
+    Response {
+        description: description.to_owned(),
+        content: [(
+            PROBLEM_CONTENT_TYPE.to_owned(),
+            MediaType {
+                schema: Some(SchemaObject {
+                    json_schema: ctx.schema.subschema_for::<Problem>(),
+                    example: None,
+                    external_docs: None,
+                }),
+                ..MediaType::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..Response::default()
+    }
+}
+
+impl OperationOutput for AppError {
+    type Inner = Problem;
+
+    fn operation_response(ctx: &mut GenContext, _operation: &mut Operation) -> Option<Response> {
+        Some(problem_response(ctx, "A problem."))
+    }
+
+    fn inferred_responses(
+        ctx: &mut GenContext,
+        _operation: &mut Operation,
+    ) -> Vec<(Option<ApiStatusCode>, Response)> {
+        vec![(
+            None,
+            problem_response(ctx, "Any other failure, `internal_error` among them."),
+        )]
+    }
+}
+
+impl From<ValidationErrors> for AppError {
+    fn from(errors: ValidationErrors) -> Self {
+        let mut fields = Vec::new();
+        collect_field_errors(&errors, "", &mut fields);
+        Self {
+            code: ProblemCode::ValidationFailed,
+            detail: None,
+            errors: fields,
+        }
+    }
+}
+
+fn collect_field_errors(errors: &ValidationErrors, prefix: &str, out: &mut Vec<FieldError>) {
+    for (field, kind) in errors.errors() {
+        let path = if field == "__all__" {
+            prefix.to_owned()
+        } else if prefix.is_empty() {
+            to_camel_case(field)
+        } else {
+            format!("{prefix}.{}", to_camel_case(field))
+        };
+        match kind {
+            ValidationErrorsKind::Field(field_errors) => {
+                out.extend(field_errors.iter().map(|error| FieldError {
+                    field: path.clone(),
+                    code: error.code.to_string(),
+                    message: error.message.as_ref().map(ToString::to_string),
+                }));
+            }
+            ValidationErrorsKind::Struct(nested) => collect_field_errors(nested, &path, out),
+            ValidationErrorsKind::List(items) => {
+                for (index, nested) in items {
+                    collect_field_errors(nested, &format!("{path}[{index}]"), out);
+                }
+            }
+        }
+    }
+}
+
+fn to_camel_case(snake: &str) -> String {
+    let mut camel = String::with_capacity(snake.len());
+    let mut upper = false;
+    for c in snake.chars() {
+        if c == '_' {
+            upper = true;
+        } else if upper {
+            camel.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            camel.push(c);
+        }
+    }
+    camel
+}
+
+impl From<JsonRejection> for AppError {
+    fn from(rejection: JsonRejection) -> Self {
+        let code = match rejection {
+            JsonRejection::JsonDataError(_) => ProblemCode::ValidationFailed,
+            JsonRejection::MissingJsonContentType(_) => ProblemCode::UnsupportedMediaType,
+            _ => ProblemCode::MalformedRequest,
+        };
+        Self::new(code).with_detail(rejection.body_text())
+    }
+}
+
+impl From<QueryRejection> for AppError {
+    fn from(rejection: QueryRejection) -> Self {
+        Self::new(ProblemCode::MalformedRequest).with_detail(rejection.body_text())
+    }
+}
+
+/// An identifier that does not parse names no resource.
+impl From<PathRejection> for AppError {
+    fn from(_: PathRejection) -> Self {
+        Self::new(ProblemCode::NotFound)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use validator::Validate;
+
+    use super::*;
+
+    #[derive(Validate)]
+    struct Inner {
+        #[validate(length(min = 1))]
+        display_text: String,
+    }
+
+    #[derive(Validate)]
+    struct Outer {
+        #[validate(nested)]
+        choices: Vec<Inner>,
+    }
+
+    #[test]
+    fn reports_nested_fields_with_their_wire_path() {
+        let outer = Outer {
+            choices: vec![
+                Inner {
+                    display_text: "a".to_owned(),
+                },
+                Inner {
+                    display_text: String::new(),
+                },
+            ],
+        };
+        let error = AppError::from(outer.validate().unwrap_err());
+        assert_eq!(error.code, ProblemCode::ValidationFailed);
+        assert_eq!(error.errors.len(), 1);
+        assert_eq!(error.errors[0].field, "choices[1].displayText");
+        assert_eq!(error.errors[0].code, "length");
+    }
+}

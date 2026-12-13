@@ -54,6 +54,11 @@ repos:
           - --strict
           - --no-global
 
+  - repo: https://github.com/sqlfluff/sqlfluff
+    rev: b623d891afe88ca7866fed41c57175db8f027867  # frozen: 4.6.0
+    hooks:
+      - id: sqlfluff-lint
+
   - repo: local
     hooks:
       - id: no-co-authors
