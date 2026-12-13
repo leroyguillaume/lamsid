@@ -1,0 +1,38 @@
+import { Route, Routes } from "react-router";
+import { AppShell } from "@/components/AppShell";
+import { AdminPage } from "@/pages/AdminPage";
+import { AuthPage } from "@/pages/AuthPage";
+import { CataloguePage } from "@/pages/CataloguePage";
+import { CoursePage } from "@/pages/CoursePage";
+import { DownloadsPage } from "@/pages/DownloadsPage";
+import { LessonPage } from "@/pages/LessonPage";
+import { NotFoundPage } from "@/pages/NotFoundPage";
+import { ProfilePage } from "@/pages/ProfilePage";
+import { QuizPage } from "@/pages/QuizPage";
+import { GuestOnly, RequireRole, RequireSession } from "@/session/guards";
+
+/** Every route of the app; the router and the session come from the caller. */
+export function App() {
+	return (
+		<Routes>
+			<Route element={<GuestOnly />}>
+				<Route path="/sign-in" element={<AuthPage mode="signIn" />} />
+				<Route path="/sign-up" element={<AuthPage mode="signUp" />} />
+			</Route>
+			<Route element={<RequireSession />}>
+				<Route element={<AppShell />}>
+					<Route index element={<CataloguePage />} />
+					<Route path="/profile" element={<ProfilePage />} />
+					<Route element={<RequireRole minimum="admin" />}>
+						<Route path="/admin/*" element={<AdminPage />} />
+					</Route>
+				</Route>
+				<Route path="/courses/:courseId" element={<CoursePage />} />
+				<Route path="/lessons/:lessonId" element={<LessonPage />} />
+				<Route path="/sections/:sectionId/quiz" element={<QuizPage />} />
+				<Route path="/downloads" element={<DownloadsPage />} />
+			</Route>
+			<Route path="*" element={<NotFoundPage />} />
+		</Routes>
+	);
+}

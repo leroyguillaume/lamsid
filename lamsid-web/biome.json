@@ -1,7 +1,14 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
 	"files": {
-		"includes": ["src/**", "*.json", "*.ts", "index.html"]
+		"includes": [
+			"src/**",
+			"!src/api/schema.d.ts",
+			"!src/api/openapi.json",
+			"*.json",
+			"*.ts",
+			"index.html"
+		]
 	},
 	"assist": {
 		"actions": {

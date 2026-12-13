@@ -39,6 +39,12 @@ tasks:
     cmds:
       - npm ci
 
+  api:types:
+    desc: Regenerate the web app's API types from the OpenAPI document of the local API
+    dir: lamsid-web
+    cmds:
+      - npm run api:types -- {{.CLI_ARGS}}
+
   lint:
     desc: Run every pre-commit hook on the whole repository
     cmds:
