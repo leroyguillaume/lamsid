@@ -558,8 +558,8 @@ pub async fn load_question(
         .ok_or_else(AppError::not_found)
 }
 
-/// The storage keys of the audios below a section, a lesson or an element,
-/// to delete from the store once their rows are gone.
+/// The storage keys of the audios below a course, a section, a lesson or an
+/// element, to delete from the store once their rows are gone.
 ///
 /// # Errors
 ///
@@ -570,6 +570,7 @@ pub async fn audio_keys_below(
     id: Uuid,
 ) -> Result<Vec<String>, AppError> {
     let filter = match column {
+        AudioScope::Course => "audios.course_id",
         AudioScope::Section => "lessons.section_id",
         AudioScope::Lesson => "elements.lesson_id",
         AudioScope::Element => "elements.id",
@@ -586,6 +587,7 @@ pub async fn audio_keys_below(
 
 #[derive(Clone, Copy, Debug)]
 pub enum AudioScope {
+    Course,
     Section,
     Lesson,
     Element,

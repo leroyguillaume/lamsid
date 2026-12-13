@@ -416,3 +416,61 @@ async fn never_changes_the_completion_of_a_course(pool: PgPool) {
         "enrollments_completed_at_check"
     );
 }
+
+#[sqlx::test]
+async fn keeps_attempts_and_their_xp_when_the_course_goes(pool: PgPool) {
+    let user = insert_user(&pool, "amine@example.org", "user")
+        .await
+        .unwrap();
+    let (course, section, _) = seed_course(&pool, "islam").await;
+    enroll(&pool, user, course).await;
+    insert_attempt(&pool, user, Uuid::now_v7(), (course, section), 5, 50)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM courses WHERE id = $1")
+        .bind(course)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let kept: Vec<(Option<Uuid>, Option<Uuid>, i32)> = sqlx::query_as(
+        "SELECT course_id, section_id, xp_awarded FROM quiz_attempts WHERE user_id = $1",
+    )
+    .bind(user)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, [(None, None, 50)]);
+    let enrollments: i64 = sqlx::query_scalar("SELECT count(*) FROM enrollments")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(enrollments, 0);
+}
+
+#[sqlx::test]
+async fn deletes_attempts_with_their_user(pool: PgPool) {
+    let user = insert_user(&pool, "amine@example.org", "user")
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let (course, section, _) = seed_course(&pool, "islam").await;
+        enroll(&pool, user, course).await;
+        insert_attempt(&pool, user, Uuid::now_v7(), (course, section), 5, 50)
+            .await
+            .unwrap();
+    }
+    sqlx::query("DELETE FROM courses WHERE id = (SELECT id FROM courses LIMIT 1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM quiz_attempts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(attempts, 0);
+}

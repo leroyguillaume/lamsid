@@ -517,3 +517,67 @@ async fn appends_new_content_after_the_last_one(pool: PgPool) {
     let outline = admin.get(&format!("/v1/courses/{course}")).await.json();
     assert_eq!(outline["sections"][1]["title"], "Fin");
 }
+
+#[sqlx::test]
+async fn deletes_a_course_with_everything_in_it(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let user = app.user("amine@example.org").await;
+    let (course, section, lesson) = admin.course("islam").await;
+    let source = admin.phrase(&lesson, "سلام").await;
+    let question = admin.question(&section, &source).await;
+    let later = admin.section(&course, "Suite").await;
+    let other = admin
+        .phrase(&admin.lesson(&later, "Leçon").await, "شكرا")
+        .await;
+    admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            json!({
+                "kind": "text_to_audio",
+                "sourceElementId": source,
+                "choices": [
+                    { "elementId": source, "correct": true },
+                    { "elementId": other, "correct": false },
+                ],
+            }),
+        )
+        .await
+        .expect(StatusCode::CREATED);
+    admin.publish(&course).await;
+    let uri = format!("/v1/courses/{course}");
+
+    user.delete(&uri).await.expect(StatusCode::FORBIDDEN);
+    admin.delete(&uri).await.expect(StatusCode::NO_CONTENT);
+
+    for uri in [
+        uri.clone(),
+        format!("/v1/courses/{course}/package"),
+        format!("/v1/sections/{section}"),
+        format!("/v1/lessons/{lesson}"),
+    ] {
+        admin.get(&uri).await.expect(StatusCode::NOT_FOUND);
+    }
+    admin
+        .put(
+            &format!("/v1/questions/{question}"),
+            json!({
+                "kind": "audio_to_translation",
+                "sourceElementId": source,
+                "choices": [
+                    { "text": "Oui", "correct": true },
+                    { "text": "Non", "correct": false },
+                ],
+            }),
+        )
+        .await
+        .expect(StatusCode::NOT_FOUND);
+    assert_eq!(admin.get("/v1/courses").await.json()["total"], 0);
+    assert_eq!(user.get("/v1/courses").await.json()["total"], 0);
+
+    admin.delete(&uri).await.expect(StatusCode::NO_CONTENT);
+    admin
+        .delete("/v1/courses/not-an-id")
+        .await
+        .expect(StatusCode::NOT_FOUND);
+}
