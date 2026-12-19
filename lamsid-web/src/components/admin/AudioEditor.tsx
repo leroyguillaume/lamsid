@@ -19,21 +19,6 @@ interface Take {
 	label: string;
 }
 
-/** An object URL for the blob, revoked once the blob changes or the component goes. */
-function useObjectUrl(blob: Blob | undefined): string | undefined {
-	const [url, setUrl] = useState<string>();
-	useEffect(() => {
-		if (!blob) {
-			setUrl(undefined);
-			return;
-		}
-		const next = URL.createObjectURL(blob);
-		setUrl(next);
-		return () => URL.revokeObjectURL(next);
-	}, [blob]);
-	return url;
-}
-
 function Recorder({
 	onTake,
 	recorder,
@@ -118,7 +103,6 @@ export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 	const [inputKey, setInputKey] = useState(0);
 	const [sent, setSent] = useState(false);
 	const recorder = useRecorder();
-	const preview = useObjectUrl(take?.blob);
 	const { busy, message, run, clear } = useAction();
 
 	const discard = () => {
@@ -222,12 +206,12 @@ export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 				) : (
 					<Recorder onTake={setTake} recorder={recorder} />
 				)}
-				{take && preview ? (
+				{take ? (
 					<div className="take">
 						<p className="take__name">
 							{t("admin.audio.take", { name: take.label })}
 						</p>
-						<AudioPlayer src={preview} label={t("admin.audio.listen")} />
+						<AudioPlayer blob={take.blob} label={t("admin.audio.listen")} />
 						<div className="form__actions">
 							<button
 								type="button"

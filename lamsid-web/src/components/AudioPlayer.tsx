@@ -7,36 +7,43 @@ import { formatDuration } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getAudioBlob } from "@/offline/packages";
 
-/** The audio's downloaded copy when the device has one, the API's otherwise. */
-function useAudioSource(audioId: string | undefined): string | undefined {
-	const [source, setSource] = useState<string>();
+/** The audio's downloaded copy when the device has one, its API URL otherwise. */
+function useStoredAudio(
+	audioId: string | undefined,
+): Blob | string | undefined {
+	const [stored, setStored] = useState<Blob | string>();
 	useEffect(() => {
 		if (audioId === undefined) {
 			return;
 		}
-		let objectUrl: string | undefined;
 		let cancelled = false;
 		getAudioBlob(audioId)
 			.catch(() => undefined)
 			.then((blob) => {
-				if (cancelled) {
-					return;
-				}
-				if (blob) {
-					objectUrl = URL.createObjectURL(blob);
-					setSource(objectUrl);
-				} else {
-					setSource(apiUrl(`/v1/audios/${audioId}`));
+				if (!cancelled) {
+					setStored(blob ?? apiUrl(`/v1/audios/${audioId}`));
 				}
 			});
 		return () => {
 			cancelled = true;
-			if (objectUrl) {
-				URL.revokeObjectURL(objectUrl);
-			}
 		};
 	}, [audioId]);
-	return source;
+	return stored;
+}
+
+/** An object URL for the blob, revoked once the blob changes or the player goes. */
+function useObjectUrl(blob: Blob | undefined): string | undefined {
+	const [url, setUrl] = useState<string>();
+	useEffect(() => {
+		if (!blob) {
+			setUrl(undefined);
+			return;
+		}
+		const next = URL.createObjectURL(blob);
+		setUrl(next);
+		return () => URL.revokeObjectURL(next);
+	}, [blob]);
+	return url;
 }
 
 /** One audio plays at a time: starting one pauses the other. */
@@ -51,20 +58,23 @@ type AudioPlayerProps = {
 	variant?: "bar" | "button" | "hero";
 	label?: string;
 } & (
-	| { audio: Audio; src?: never }
+	| { audio: Audio; blob?: never }
 	/** A file not sent yet, such as a recording to listen to before it is uploaded. */
-	| { src: string; audio?: never }
+	| { blob: Blob; audio?: never }
 );
 
 export function AudioPlayer({
 	audio,
-	src,
+	blob,
 	variant = "bar",
 	label,
 }: AudioPlayerProps) {
 	const { t } = useTranslation();
-	const stored = useAudioSource(audio?.id);
-	const source = src ?? stored;
+	const stored = useStoredAudio(audio?.id);
+	const objectUrl = useObjectUrl(
+		blob ?? (stored instanceof Blob ? stored : undefined),
+	);
+	const source = typeof stored === "string" ? stored : objectUrl;
 	const element = useRef<HTMLAudioElement>(null);
 	const [isPlaying, setPlaying] = useState(false);
 	const [progress, setProgress] = useState(0);
