@@ -39,5 +39,5 @@ jobs:
       - name: run Renovate
         uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
         with:
-          renovate-version: 45.16.2
+          renovate-version: 45.43.8
           token: ${{ secrets.RENOVATE_TOKEN }}
