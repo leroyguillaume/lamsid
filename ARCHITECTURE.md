@@ -78,7 +78,10 @@ Inside [lamsid-web/src/](lamsid-web/src/):
   package or the last answer when the network is out.
 - [admin/](lamsid-web/src/admin/) is the authoring side's logic: the write operations of the
   contract, the forms' drafts and their checks against the contract's limits, the choice editor,
-  the French wording of every problem `code`, and the microphone recorder (`MediaRecorder`). The
+  the French wording of every problem `code`, and the microphone recorder (`MediaRecorder`). A
+  recording is heard before it is sent; a picked file is sent as soon as it passes the checks, then
+  plays from the element's player like any stored audio, so a file from the page never becomes the
+  `src` of an `<audio>`, which code scanning reports as DOM text reinterpreted as HTML. The
   admin screens, in [pages/admin/](lamsid-web/src/pages/admin/), call the API directly and keep
   nothing on the device.
 - [pages/](lamsid-web/src/pages/) and [components/](lamsid-web/src/components/) are the screens,

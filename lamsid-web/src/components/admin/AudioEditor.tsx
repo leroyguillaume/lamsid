@@ -93,7 +93,7 @@ interface AudioEditorProps {
 	onUploaded: () => void;
 }
 
-/** An element's audio: listen to it, then replace it with a file or a recording, heard before it is sent. */
+/** An element's audio: listen to it, then replace it with a file, sent as soon as it is picked, or a recording, heard before it is sent. */
 export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 	const { t } = useTranslation();
 	const ids = { file: useId(), microphone: useId(), input: useId() };
@@ -120,35 +120,28 @@ export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 		}
 	};
 
-	const pick = (event: ChangeEvent<HTMLInputElement>) => {
-		const file = event.target.files?.[0];
-		setSent(false);
-		clear();
-		if (!file) {
-			setTake(undefined);
-			return;
-		}
-		const problem = audioFileProblem(file);
-		setFileProblem(problem ? t(`problems.${problem}`) : undefined);
-		setTake(
-			problem
-				? undefined
-				: { blob: file, fileName: file.name, label: file.name },
-		);
-	};
-
-	const send = async () => {
-		if (!take) {
-			return;
-		}
-		const audio = await run(() =>
-			uploadAudio(element.id, take.blob, take.fileName),
-		);
+	const upload = async (blob: Blob, fileName: string) => {
+		const audio = await run(() => uploadAudio(element.id, blob, fileName));
 		if (audio) {
 			discard();
 			setSent(true);
 			onUploaded();
 		}
+	};
+
+	const pick = async (event: ChangeEvent<HTMLInputElement>) => {
+		const file = event.target.files?.[0];
+		setSent(false);
+		clear();
+		if (!file) {
+			return;
+		}
+		const problem = audioFileProblem(file);
+		setFileProblem(problem ? t(`problems.${problem}`) : undefined);
+		if (!problem) {
+			await upload(file, file.name);
+		}
+		setInputKey((key) => key + 1);
 	};
 
 	return (
@@ -199,7 +192,8 @@ export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 							id={ids.input}
 							type="file"
 							accept="audio/*"
-							onChange={pick}
+							disabled={busy}
+							onChange={(event) => void pick(event)}
 						/>
 						<FormError message={fileProblem} />
 					</div>
@@ -225,7 +219,7 @@ export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 								type="button"
 								className="button button--primary button--small"
 								disabled={busy}
-								onClick={() => void send()}
+								onClick={() => void upload(take.blob, take.fileName)}
 							>
 								{t("admin.audio.send")}
 							</button>

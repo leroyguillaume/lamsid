@@ -60,8 +60,6 @@ async function uploadAudio(card: Locator, name: string): Promise<void> {
 		mimeType: "audio/wav",
 		buffer: toneWav(),
 	});
-	await expect(card.getByText(`À envoyer : ${name}`)).toBeVisible();
-	await card.getByRole("button", { name: "Envoyer" }).click();
 	await expect(card.getByText("Audio envoyé.")).toBeVisible();
 }
 

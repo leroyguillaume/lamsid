@@ -148,7 +148,7 @@ describe("lesson elements", () => {
 });
 
 describe("element audio", () => {
-	it("uploads a picked file after listening to it", async () => {
+	it("sends a picked file at once, then plays it as the element's audio", async () => {
 		const { user, lesson } = openLesson(alphabetCourse);
 		const before = lesson.elements[0]?.audio?.id;
 		await user.click(
@@ -164,19 +164,20 @@ describe("element audio", () => {
 			screen.getByLabelText(fr.admin.audio.pick),
 			new File(["alif"], "alif.mp3", { type: "audio/mpeg" }),
 		);
-		expect(screen.getByText("À envoyer : alif.mp3")).toBeInTheDocument();
+
+		expect(await screen.findByText(fr.admin.audio.sent)).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: fr.admin.audio.listen }),
+		).not.toBeInTheDocument();
+		const audio = lesson.elements[0]?.audio;
+		expect(audio).toMatchObject({ contentType: "audio/mpeg", byteSize: 4 });
+		expect(audio?.id).not.toBe(before);
 		await user.click(
-			screen.getByRole("button", { name: fr.admin.audio.listen }),
+			screen.getByRole("button", { name: fr.admin.audio.current }),
 		);
 		expect(
 			await screen.findByRole("button", { name: fr.common.pause }),
 		).toBeInTheDocument();
-		await user.click(screen.getByRole("button", { name: fr.admin.audio.send }));
-
-		expect(await screen.findByText(fr.admin.audio.sent)).toBeInTheDocument();
-		const audio = lesson.elements[0]?.audio;
-		expect(audio).toMatchObject({ contentType: "audio/mpeg", byteSize: 4 });
-		expect(audio?.id).not.toBe(before);
 	});
 
 	it("refuses a file that is not audio before sending it", async () => {
