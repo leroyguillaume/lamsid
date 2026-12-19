@@ -11,19 +11,16 @@ FROM nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86
 # The base ships busybox, openssl and libxml2 revisions with HIGH CVEs that fail the Trivy image
 # scan; these upgrades pull in the fixed ones. Alpine keeps only the latest revision, so a stale pin
 # breaks the build: Renovate moves each one, and the repology repo must follow the base's Alpine release.
-RUN apk add --no-cache \
-        # renovate: datasource=repology depName=alpine_3_24/busybox versioning=loose
-        busybox=1.37.0-r32 \
-        # renovate: datasource=repology depName=alpine_3_24/busybox-binsh versioning=loose
-        busybox-binsh=1.37.0-r32 \
+# busybox, busybox-binsh and ssl_client take each architecture's latest revision instead: Alpine
+# publishes them per architecture at different times, so a single pin fails to resolve on one of them.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+    && apk add --no-cache \
         # renovate: datasource=repology depName=alpine_3_24/libcrypto3 versioning=loose
         libcrypto3=3.5.10-r0 \
         # renovate: datasource=repology depName=alpine_3_24/libssl3 versioning=loose
         libssl3=3.5.10-r0 \
         # renovate: datasource=repology depName=alpine_3_24/libxml2 versioning=loose
         libxml2=2.13.9-r5 \
-        # renovate: datasource=repology depName=alpine_3_24/ssl_client versioning=loose
-        ssl_client=1.37.0-r32 \
     && addgroup -g 65532 -S lamsid \
     && adduser -u 65532 -S -D -H -h /nonexistent -s /sbin/nologin -G lamsid lamsid \
     && rm /etc/nginx/conf.d/default.conf

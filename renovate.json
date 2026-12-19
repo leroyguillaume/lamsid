@@ -38,7 +38,7 @@
   },
   "customManagers": [
     {
-      "description": "Versions annotated with a `# renovate:` comment on the line above, e.g. `# renovate: datasource=crate depName=cargo-chef` then `ARG CARGO_CHEF_VERSION=0.1.78` or `busybox=1.37.0-r32 \\` in a Dockerfile, and `# renovate: datasource=github-releases depName=aquasecurity/trivy` then `TRIVY_VERSION: v0.77.0` in a workflow",
+      "description": "Versions annotated with a `# renovate:` comment on the line above, e.g. `# renovate: datasource=crate depName=cargo-chef` then `ARG CARGO_CHEF_VERSION=0.1.78` or `libssl3=3.5.10-r0 \\` in a Dockerfile, and `# renovate: datasource=github-releases depName=aquasecurity/trivy` then `TRIVY_VERSION: v0.77.0` in a workflow",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)Dockerfile$/",
@@ -254,7 +254,7 @@
       "allowedVersions": "<6"
     },
     {
-      "description": "The Alpine packages pinned in the web image move together: busybox, busybox-binsh and ssl_client, then libcrypto3 and libssl3, are built from one source package each",
+      "description": "The Alpine packages pinned in the web image move together: libcrypto3 and libssl3 are built from one source package",
       "matchDatasources": [
         "repology"
       ],
