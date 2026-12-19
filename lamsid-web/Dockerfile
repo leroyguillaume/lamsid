@@ -13,9 +13,9 @@ FROM nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86
 # breaks the build: Renovate moves each one, and the repology repo must follow the base's Alpine release.
 RUN apk add --no-cache \
         # renovate: datasource=repology depName=alpine_3_24/busybox versioning=loose
-        busybox=1.37.0-r32 \
+        busybox=1.37.0-r35 \
         # renovate: datasource=repology depName=alpine_3_24/busybox-binsh versioning=loose
-        busybox-binsh=1.37.0-r32 \
+        busybox-binsh=1.37.0-r35 \
         # renovate: datasource=repology depName=alpine_3_24/libcrypto3 versioning=loose
         libcrypto3=3.5.10-r0 \
         # renovate: datasource=repology depName=alpine_3_24/libssl3 versioning=loose
@@ -23,7 +23,7 @@ RUN apk add --no-cache \
         # renovate: datasource=repology depName=alpine_3_24/libxml2 versioning=loose
         libxml2=2.13.9-r5 \
         # renovate: datasource=repology depName=alpine_3_24/ssl_client versioning=loose
-        ssl_client=1.37.0-r32 \
+        ssl_client=1.37.0-r35 \
     && addgroup -g 65532 -S lamsid \
     && adduser -u 65532 -S -D -H -h /nonexistent -s /sbin/nologin -G lamsid lamsid \
     && rm /etc/nginx/conf.d/default.conf
