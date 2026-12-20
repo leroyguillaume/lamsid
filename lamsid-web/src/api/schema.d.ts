@@ -128,6 +128,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the sign-in methods
+         * @description Tells which buttons the sign-in page shows.
+         */
+        get: operations["getSignInMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign in with Google
+         * @description A page the browser navigates to, not a call: it redirects to Google's consent screen and sets the `lamsid_google_sign_in` cookie, which holds the sign-in in progress for 10 minutes; or, when Google cannot be reached, to `/sign-in?error=google`.
+         */
+        get: operations["startGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Come back from Google
+         * @description Where Google sends the browser back. With a verified Google identity, opens a session for its account and redirects to `/`: the account Google already signed in, else the account with the same email, else a new `user`, its email verified; an account taken over whose email was not verified loses its password and its other sessions. Otherwise redirects to `/sign-in?error=google`, or to `/sign-in` when the user declined.
+         */
+        get: operations["finishGoogleSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users/{userId}/role": {
         parameters: {
             query?: never;
@@ -871,6 +931,16 @@ export interface components {
              */
             xp: number;
         };
+        /** @description What Google appends to the redirect URI. */
+        GoogleCallbackQuery: {
+            code?: string | null;
+            /**
+             * @description Set instead of `code` when the user declined, such as
+             *     `access_denied`.
+             */
+            error?: string | null;
+            state?: string | null;
+        };
         LessonOutlineResponse: {
             /** Format: uuid */
             id: string;
@@ -1102,6 +1172,11 @@ export interface components {
              */
             expiresAt: string;
             user: components["schemas"]["UserResponse"];
+        };
+        /** @description The ways to sign in besides email and password. */
+        SignInMethodsResponse: {
+            /** @description Whether the server is configured to sign in with Google. */
+            google: boolean;
         };
         /**
          * @description The latest run of consecutive device days with at least one finished
@@ -1475,7 +1550,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Unknown email or wrong password, without telling which (`invalid_credentials`). */
+            /** @description Unknown email, wrong password, or an account that signs in with Google only, without telling which (`invalid_credentials`). */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1670,6 +1745,94 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
+            };
+        };
+    };
+    getSignInMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ways to sign in besides email and password. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInMethodsResponse"];
+                };
+            };
+        };
+    };
+    startGoogleSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description See Other: the browser navigates to `Location`. */
+            303: {
+                headers: {
+                    /** @description The page the browser goes to next. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Google sign-in is not configured (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finishGoogleSignIn: {
+        parameters: {
+            query?: {
+                code?: string;
+                /**
+                 * @description Set instead of `code` when the user declined, such as
+                 *     `access_denied`.
+                 */
+                error?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description See Other: the browser navigates to `Location`. */
+            303: {
+                headers: {
+                    /** @description The page the browser goes to next. */
+                    Location: string;
+                    /** @description `lamsid_session`: the new session, once signed in */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

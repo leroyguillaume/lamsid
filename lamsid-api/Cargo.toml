@@ -17,11 +17,14 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 getrandom = "0.4.4"
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "pool", "hostname", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 object_store = { version = "0.14.3", default-features = false, features = ["aws"] }
+openidconnect = { version = "4.1.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "macros", "migrate", "runtime-tokio", "uuid", "chrono"] }
+subtle = "2.6.1"
 tokio = { version = "1.54.2", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.45"
@@ -31,6 +34,7 @@ validator = { version = "0.21.0", features = ["derive"] }
 
 [dev-dependencies]
 http-body-util = "0.1.5"
+rsa = { version = "0.9.10", features = ["getrandom"] }
 tower = { version = "0.5.3", features = ["util"] }
 
 [lints]

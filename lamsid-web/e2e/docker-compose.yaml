@@ -20,6 +20,10 @@ services:
 
   api:
     ports: !reset []
+    # The end-to-end tests leave Google out, whatever the developer's shell sets.
+    environment:
+      LAMSID_GOOGLE_CLIENT_ID: !reset null
+      LAMSID_GOOGLE_CLIENT_SECRET: !reset null
 
   web:
     ports: !override

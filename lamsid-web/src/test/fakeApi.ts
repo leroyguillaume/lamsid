@@ -34,6 +34,8 @@ export interface FakeApi {
 	codesSent: number;
 	/** The problem the next request for a verification code answers, if any. */
 	nextCodeProblem: ProblemCode | undefined;
+	/** Whether the server offers signing in with Google. */
+	google: boolean;
 }
 
 /** The code every verification email of the fake carries. */
@@ -50,6 +52,7 @@ export function createFakeApi(): FakeApi {
 		requests: [],
 		codesSent: 0,
 		nextCodeProblem: undefined,
+		google: false,
 	};
 }
 
@@ -338,6 +341,11 @@ export function handlers(fake: FakeApi) {
 				expiresAt: "2027-01-12T00:00:00Z",
 			};
 			return HttpResponse.json(session, { status: 201 });
+		}),
+		http.get(`${API}/auth/methods`, ({ request }) => {
+			guard(request);
+			const methods: Schemas["SignInMethodsResponse"] = { google: fake.google };
+			return HttpResponse.json(methods);
 		}),
 		http.delete(`${API}/sessions/current`, ({ request }) => {
 			guard(request);

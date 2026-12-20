@@ -57,6 +57,9 @@ these environment variables:
 | `MAIL_FROM` | yes | — | Sender of the emails, such as `Lamsid <no-reply@example.org>` |
 | `LAMSID_SUPER_ADMIN_EMAIL` | no | — | Email of the `super_admin`, created or promoted on start-up; whoever held the role becomes an `admin` |
 | `LAMSID_SUPER_ADMIN_PASSWORD` | with the email | — | Password of the `super_admin`, at least 8 characters, reset on each start |
+| `LAMSID_GOOGLE_CLIENT_ID` | no | — | Client id of the Google OAuth client; without it, there is no Google sign-in |
+| `LAMSID_GOOGLE_CLIENT_SECRET` | with the client id | — | Client secret of the Google OAuth client |
+| `LAMSID_PUBLIC_URL` | with the client id | — | URL the browser opens the web app at, such as `http://localhost:8200`; Google sends the browser back under it |
 
 The web image reads one:
 
@@ -88,6 +91,30 @@ docker compose down
 ```
 
 stops the stack; `docker compose down -v` also deletes the database and the stored objects.
+
+#### Signing in with Google
+
+The sign-in page offers Google once the API has an OAuth client. In the
+[Google Cloud console](https://console.cloud.google.com/apis/credentials), create an OAuth client
+of type *Web application* with this authorized redirect URI, `LAMSID_PUBLIC_URL` followed by the
+callback path:
+
+```text
+http://localhost:8200/api/v1/auth/google/callback
+```
+
+The API asks for the `openid` and `email` scopes only. While the consent screen is in *Testing*,
+only its test users can sign in. Put the client in a `.env` file next to
+[docker-compose.yaml](docker-compose.yaml) (git ignores it), then start the stack again:
+
+```dotenv
+LAMSID_GOOGLE_CLIENT_ID=<client id>
+LAMSID_GOOGLE_CLIENT_SECRET=<client secret>
+```
+
+```sh
+docker compose up -d
+```
 
 ## Contributing
 

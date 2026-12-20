@@ -117,6 +117,54 @@ impl<T: JsonSchema> OperationOutput for JsonWithStatus<T> {
     }
 }
 
+/// `303 See Other` to `location`, a page the browser navigates to, setting
+/// `cookies`.
+pub struct SeeOther {
+    pub location: String,
+    pub cookies: Vec<HeaderValue>,
+}
+
+impl IntoResponse for SeeOther {
+    fn into_response(self) -> axum::response::Response {
+        let mut response = HttpStatusCode::SEE_OTHER.into_response();
+        let headers = response.headers_mut();
+        if let Ok(location) = HeaderValue::from_str(&self.location) {
+            headers.insert(header::LOCATION, location);
+        }
+        for cookie in self.cookies {
+            headers.append(header::SET_COOKIE, cookie);
+        }
+        response
+    }
+}
+
+impl OperationOutput for SeeOther {
+    type Inner = Self;
+
+    fn operation_response(_ctx: &mut GenContext, _operation: &mut Operation) -> Option<Response> {
+        Some(Response {
+            description: "See Other: the browser navigates to `Location`.".to_owned(),
+            headers: [(
+                "Location".to_owned(),
+                ReferenceOr::Item(string_header("The page the browser goes to next.")),
+            )]
+            .into_iter()
+            .collect(),
+            ..Response::default()
+        })
+    }
+
+    fn inferred_responses(
+        ctx: &mut GenContext,
+        operation: &mut Operation,
+    ) -> Vec<(Option<StatusCode>, Response)> {
+        Self::operation_response(ctx, operation)
+            .into_iter()
+            .map(|response| (Some(StatusCode::Code(303)), response))
+            .collect()
+    }
+}
+
 /// The bytes of an audio file, served with the type it was uploaded with.
 pub struct AudioFile {
     pub content_type: String,

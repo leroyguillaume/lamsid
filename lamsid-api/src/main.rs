@@ -5,6 +5,7 @@ use clap::Parser;
 use lamsid_api::{
     AppState,
     config::{Cli, Command, HealthcheckArgs, LogFormat, ServeArgs},
+    google::{GOOGLE_ISSUER, GoogleSignIn},
     mail::Mailer,
     storage::{self, AudioStore},
 };
@@ -60,7 +61,17 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let audio = AudioStore::s3(&args.storage)?;
     let mailer = Mailer::smtp(&args.mail).await?;
 
-    let app = lamsid_api::app(AppState::new(pool.clone(), audio, mailer));
+    let mut state = AppState::new(pool.clone(), audio, mailer);
+    if let (Some(client_id), Some(client_secret), Some(public_url)) = (
+        args.google.google_client_id,
+        args.google.google_client_secret,
+        &args.google.public_url,
+    ) {
+        let google = GoogleSignIn::new(GOOGLE_ISSUER, client_id, client_secret, public_url)?;
+        tracing::info!(redirect_url = google.redirect_url(), "Google sign-in on");
+        state = state.with_google(google);
+    }
+    let app = lamsid_api::app(state);
     let listener = TcpListener::bind(args.bind_addr)
         .await
         .with_context(|| format!("failed to bind {}", args.bind_addr))?;

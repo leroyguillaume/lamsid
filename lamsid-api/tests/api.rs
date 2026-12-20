@@ -13,5 +13,7 @@ mod authoring;
 mod contract;
 #[path = "api/email_verification.rs"]
 mod email_verification;
+#[path = "api/google.rs"]
+mod google;
 #[path = "api/learning.rs"]
 mod learning;

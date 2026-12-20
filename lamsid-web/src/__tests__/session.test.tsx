@@ -241,3 +241,35 @@ describe("admin space", () => {
 		).toBeInTheDocument();
 	});
 });
+
+describe("signing in with Google", () => {
+	it("offers Google when the server does", async () => {
+		fakeApi().google = true;
+		renderApp("/sign-in");
+
+		expect(
+			await screen.findByRole("link", { name: fr.auth.withGoogle }),
+		).toHaveAttribute("href", "/api/v1/auth/google");
+	});
+
+	it("offers no Google button when the server does not", async () => {
+		renderApp("/sign-up");
+
+		await screen.findByLabelText(fr.auth.email);
+		await vi.waitFor(() =>
+			expect(fakeApi().requests).toContain("GET /v1/auth/methods"),
+		);
+		expect(
+			screen.queryByRole("link", { name: fr.auth.withGoogle }),
+		).not.toBeInTheDocument();
+	});
+
+	it("says when coming back from Google failed", async () => {
+		fakeApi().google = true;
+		renderApp("/sign-in?error=google");
+
+		expect(await screen.findByRole("alert")).toHaveTextContent(
+			fr.auth.googleFailed,
+		);
+	});
+});

@@ -474,3 +474,41 @@ async fn deletes_attempts_with_their_user(pool: PgPool) {
         .unwrap();
     assert_eq!(attempts, 0);
 }
+
+#[sqlx::test]
+async fn keeps_a_way_to_sign_in_and_google_accounts_verified(pool: PgPool) {
+    let without_any: Result<Uuid, _> =
+        sqlx::query_scalar("INSERT INTO users (email) VALUES ('amine@example.org') RETURNING id")
+            .fetch_one(&pool)
+            .await;
+    assert_eq!(
+        violated_constraint(&without_any.unwrap_err()),
+        "users_sign_in_check"
+    );
+    let unverified = sqlx::query(
+        "INSERT INTO users (email, google_subject) VALUES ('amine@example.org', 'g-1')",
+    )
+    .execute(&pool)
+    .await;
+    assert_eq!(
+        violated_constraint(&unverified.unwrap_err()),
+        "users_google_email_verified_check"
+    );
+    sqlx::query(
+        "INSERT INTO users (email, google_subject, email_verified_at) \
+         VALUES ('amine@example.org', 'g-1', now())",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let same_subject = sqlx::query(
+        "INSERT INTO users (email, google_subject, email_verified_at) \
+         VALUES ('yasmine@example.org', 'g-1', now())",
+    )
+    .execute(&pool)
+    .await;
+    assert_eq!(
+        violated_constraint(&same_subject.unwrap_err()),
+        "users_google_subject_key"
+    );
+}

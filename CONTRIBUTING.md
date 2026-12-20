@@ -103,7 +103,8 @@ super admin password for each run. A failed test keeps its trace in `lamsid-web/
 - **API integration tests** in [lamsid-api/tests/](lamsid-api/tests/) drive the HTTP router
   against PostgreSQL: [api.rs](lamsid-api/tests/api.rs) by resource, as a user, an admin or the
   super admin, and [schema.rs](lamsid-api/tests/schema.rs) the rules the schema enforces on its
-  own.
+  own. Signing in with Google runs against an OpenID provider the test serves itself, with RSA
+  keys drawn per run, so it needs no Google account.
 - **Web tests** (Vitest and Testing Library) live in
   [lamsid-web/src/\_\_tests\_\_/](lamsid-web/src/__tests__/) and run in jsdom;
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered
@@ -111,7 +112,8 @@ super admin password for each run. A failed test keeps its trace in `lamsid-web/
 - **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized
   as a phone, through the whole stack built from the sources: a sign-up verified with the code
   emailed to it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and badges, a quiz taken offline and
-  synced, a course going back to draft, a course deleted, and the promotion of an admin.
+  synced, a course going back to draft, a course deleted, and the promotion of an admin. They
+  leave Google sign-in out, even when your shell or `.env` configures it.
   `rules.spec.ts` checks the domain rules no journey walks through against the same API.
 
 A new behaviour comes with tests, and a fix with a test that fails without it.

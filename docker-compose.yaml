@@ -58,6 +58,10 @@ services:
       # A super admin for the local stack only; the shell or a .env file overrides it.
       LAMSID_SUPER_ADMIN_EMAIL: ${LAMSID_SUPER_ADMIN_EMAIL:-admin@lamsid.local}
       LAMSID_SUPER_ADMIN_PASSWORD: ${LAMSID_SUPER_ADMIN_PASSWORD:-lamsid-admin}
+      LAMSID_PUBLIC_URL: http://localhost:8200
+      # Google sign-in, off unless the shell or a .env file sets both.
+      LAMSID_GOOGLE_CLIENT_ID:
+      LAMSID_GOOGLE_CLIENT_SECRET:
     ports:
       - 3200:3000
     depends_on:

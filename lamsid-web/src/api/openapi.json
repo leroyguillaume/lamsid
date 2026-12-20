@@ -349,7 +349,7 @@
 						}
 					},
 					"401": {
-						"description": "Unknown email or wrong password, without telling which (`invalid_credentials`).",
+						"description": "Unknown email, wrong password, or an account that signs in with Google only, without telling which (`invalid_credentials`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -581,6 +581,134 @@
 						"sessionCookie": []
 					}
 				]
+			}
+		},
+		"/v1/auth/methods": {
+			"get": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "List the sign-in methods",
+				"description": "Tells which buttons the sign-in page shows.",
+				"operationId": "getSignInMethods",
+				"responses": {
+					"200": {
+						"description": "The ways to sign in besides email and password.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignInMethodsResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/auth/google": {
+			"get": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Sign in with Google",
+				"description": "A page the browser navigates to, not a call: it redirects to Google's consent screen and sets the `lamsid_google_sign_in` cookie, which holds the sign-in in progress for 10 minutes; or, when Google cannot be reached, to `/sign-in?error=google`.",
+				"operationId": "startGoogleSignIn",
+				"responses": {
+					"303": {
+						"description": "See Other: the browser navigates to `Location`.",
+						"headers": {
+							"Location": {
+								"description": "The page the browser goes to next.",
+								"style": "simple",
+								"required": true,
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Google sign-in is not configured (`not_found`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/auth/google/callback": {
+			"get": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Come back from Google",
+				"description": "Where Google sends the browser back. With a verified Google identity, opens a session for its account and redirects to `/`: the account Google already signed in, else the account with the same email, else a new `user`, its email verified; an account taken over whose email was not verified loses its password and its other sessions. Otherwise redirects to `/sign-in?error=google`, or to `/sign-in` when the user declined.",
+				"operationId": "finishGoogleSignIn",
+				"parameters": [
+					{
+						"in": "query",
+						"name": "code",
+						"schema": {
+							"type": "string"
+						},
+						"style": "form"
+					},
+					{
+						"in": "query",
+						"name": "error",
+						"description": "Set instead of `code` when the user declined, such as\n`access_denied`.",
+						"schema": {
+							"description": "Set instead of `code` when the user declined, such as\n`access_denied`.",
+							"type": "string"
+						},
+						"style": "form"
+					},
+					{
+						"in": "query",
+						"name": "state",
+						"schema": {
+							"type": "string"
+						},
+						"style": "form"
+					}
+				],
+				"responses": {
+					"303": {
+						"description": "See Other: the browser navigates to `Location`.",
+						"headers": {
+							"Location": {
+								"description": "The page the browser goes to next.",
+								"style": "simple",
+								"required": true,
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Set-Cookie": {
+								"description": "`lamsid_session`: the new session, once signed in",
+								"style": "simple",
+								"required": true,
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/v1/users/{userId}/role": {
@@ -4762,6 +4890,31 @@
 					"badges"
 				]
 			},
+			"GoogleCallbackQuery": {
+				"description": "What Google appends to the redirect URI.",
+				"type": "object",
+				"properties": {
+					"code": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"error": {
+						"description": "Set instead of `code` when the user declined, such as\n`access_denied`.",
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"state": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			},
 			"LessonOutlineResponse": {
 				"type": "object",
 				"properties": {
@@ -5380,6 +5533,19 @@
 					"expiresAt"
 				]
 			},
+			"SignInMethodsResponse": {
+				"description": "The ways to sign in besides email and password.",
+				"type": "object",
+				"properties": {
+					"google": {
+						"description": "Whether the server is configured to sign in with Google.",
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"google"
+				]
+			},
 			"StreakResponse": {
 				"description": "The latest run of consecutive device days with at least one finished\nquiz attempt. The client shows 0 when `lastDate` is before its yesterday.",
 				"type": "object",
@@ -5818,7 +5984,7 @@
 	"tags": [
 		{
 			"name": "Authentication",
-			"description": "Sign up, verify the email, sign in and out. The session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. Until its email is verified, an account can only read itself, verify its email and sign out: every other operation answers `403` `email_not_verified`."
+			"description": "Sign up, verify the email, sign in, with a password or with Google, and out. The session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. Until its email is verified, an account can only read itself, verify its email and sign out: every other operation answers `403` `email_not_verified`. An account signed in with Google has its email verified."
 		},
 		{
 			"name": "User management",

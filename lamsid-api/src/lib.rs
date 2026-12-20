@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod api;
 pub mod config;
+pub mod google;
 pub mod mail;
 pub mod storage;
 

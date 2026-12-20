@@ -9,6 +9,7 @@ pub mod email_verification;
 pub mod error;
 pub mod extract;
 pub mod gamification;
+pub mod google;
 pub mod lessons;
 pub mod package;
 pub mod pagination;
@@ -38,7 +39,7 @@ use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
-use crate::{mail::Mailer, storage::AudioStore};
+use crate::{google::GoogleSignIn, mail::Mailer, storage::AudioStore};
 
 /// Shared state handed to every handler.
 #[derive(Clone)]
@@ -46,6 +47,7 @@ pub struct AppState {
     pool: PgPool,
     audio: AudioStore,
     mailer: Mailer,
+    google: Option<GoogleSignIn>,
 }
 
 impl AppState {
@@ -55,6 +57,16 @@ impl AppState {
             pool,
             audio,
             mailer,
+            google: None,
+        }
+    }
+
+    /// Offers signing in with `google`.
+    #[must_use]
+    pub fn with_google(self, google: GoogleSignIn) -> Self {
+        Self {
+            google: Some(google),
+            ..self
         }
     }
 }
@@ -70,10 +82,11 @@ pub const TAG_GAMIFICATION: &str = "Gamification";
 const TAGS: [(&str, &str); 7] = [
     (
         TAG_AUTHENTICATION,
-        "Sign up, verify the email, sign in and out. The session is the `lamsid_session` \
-         cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. \
-         Until its email is verified, an account can only read itself, verify its email and \
-         sign out: every other operation answers `403` `email_not_verified`.",
+        "Sign up, verify the email, sign in, with a password or with Google, and out. The \
+         session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from \
+         the last request that used it. Until its email is verified, an account can only read \
+         itself, verify its email and sign out: every other operation answers `403` \
+         `email_not_verified`. An account signed in with Google has its email verified.",
     ),
     (
         TAG_USERS,
@@ -125,6 +138,7 @@ pub fn app(state: AppState) -> Router {
     ApiRouter::new()
         .merge(auth::routes())
         .merge(email_verification::routes())
+        .merge(google::routes())
         .merge(users::routes())
         .merge(courses::routes())
         .merge(sections::routes())

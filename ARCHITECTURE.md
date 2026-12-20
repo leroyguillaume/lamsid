@@ -2,9 +2,10 @@
 
 ## Overview
 
-Lamsid is a Progressive Web App backed by a JSON API, a PostgreSQL database, S3-compatible
-object storage and an SMTP server. The browser loads the static web app from nginx, which also forwards `/api/` to
-the API; the API is the only component that talks to the database. The whole stack runs from
+Lamsid is a Progressive Web App backed by a JSON API, a PostgreSQL database, S3-compatible object
+storage and an SMTP server. The browser loads the static web app from nginx, which also forwards
+`/api/` to the API; the API is the only component that talks to the database. When it is configured
+with a Google OAuth client, the API also signs users in with Google. The whole stack runs from
 [docker-compose.yaml](docker-compose.yaml); commands to build and run it are in the
 [README](README.md#getting-started).
 
@@ -20,6 +21,7 @@ flowchart LR
     postgres[("PostgreSQL")]
     seaweedfs[("SeaweedFS<br/>S3")]
     smtp["SMTP server<br/>(Mailpit in the stack)"]
+    google["Google<br/>OpenID provider"]
 
     browser -->|"HTTP: /, /assets/, service worker"| nginx
     browser -->|"HTTP: /api/…"| nginx
@@ -27,6 +29,8 @@ flowchart LR
     server -->|"sqlx"| postgres
     server -->|"S3 over HTTP"| seaweedfs
     server -->|"SMTP: verification codes"| smtp
+    browser -.->|"HTTPS: consent screen"| google
+    server -.->|"HTTPS: discovery, keys, token"| google
 ```
 
 ## Components
@@ -94,6 +98,14 @@ Inside [lamsid-web/src/](lamsid-web/src/):
   Quran fonts are bundled from `@fontsource` packages, so Arabic text renders with its harakat
   offline too.
 
+### Google
+
+The OpenID provider users may sign in with, outside the stack, and only when the API is given an
+OAuth client: the browser visits its consent screen, and the API reads its discovery document and
+signing keys and trades the code it sends back for an ID token
+([lamsid-api/src/google.rs](lamsid-api/src/google.rs)). Without a client, nothing in the stack
+reaches it and the sign-in page shows no Google button.
+
 ### PostgreSQL
 
 The store of the API's data, owned by `lamsid-api` through its migrations.
@@ -152,6 +164,15 @@ progress, gamification), and the least role it requires as `x-required-role`.
   and sign out, and every other operation answers `403` `email_not_verified`. The database keeps
   the SHA-256 digest of the user id and the code, never the code. When the mail server refuses the
   code, the sign-up fails and creates nothing.
+- **Signing in with Google.** `GET /v1/auth/methods` tells the sign-in page whether to offer it.
+  `GET /v1/auth/google` and `GET /v1/auth/google/callback` are pages the browser navigates to, not
+  calls: the OpenID Connect authorization code flow with PKCE, ending in the same session cookie
+  as a password sign-in, then a redirect to `/`, or to `/sign-in?error=google` when it fails.
+  Google must have verified the email, and that verification counts as the account's: an account
+  that signs in with Google has `email_verified_at` set. Google's account `sub` names the account,
+  so a changed email at Google still reaches it. A first sign-in takes over the account that holds
+  the same email, if any, otherwise it creates a `user`; an account taken over whose email was not
+  verified loses its password and its sessions, one whose email was verified keeps them.
 - **One error shape.** Every failure is an RFC 9457 `application/problem+json` body whose `code`
   (`validation_failed`, `element_in_use`, …) is what clients branch on; a validation failure lists
   the offending fields by their path in the request.
@@ -217,6 +238,7 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
 - there is one `super_admin`, and emails are stored lower-cased, unique;
 - a user has at most one verification code, and its `email_verified_at` stays null until the email
   is verified;
+- every account has a password, a Google subject, or both, and a Google subject names one account;
 - an enrollment's `completed_at`, once set, never changes;
 - an attempt's `passed` is computed from its score, and the 50 XP of a first pass can be awarded
   once per user and section;
@@ -263,6 +285,17 @@ network, and the service worker caches no runtime request.
 
 An API call from the browser goes to `/api/…` on the page's own origin; nginx strips the prefix and
 forwards it to `lamsid-api`.
+
+Signing in with Google: the Google button is a link to `/api/v1/auth/google`. The API draws a
+`state`, a `nonce` and a PKCE verifier, keeps them for 10 minutes in the `lamsid_google_sign_in`
+cookie (`HttpOnly`, `SameSite=Lax`) and redirects to Google's consent screen, asking for the
+`openid` and `email` scopes. Google sends the browser back to
+`<LAMSID_PUBLIC_URL>/api/v1/auth/google/callback` with a code and the `state`; the API compares
+the `state` with the cookie's in constant time, trades the code and the verifier for an ID token,
+verifies its RS256 signature against Google's current keys, its issuer, audience, expiry and
+`nonce`, then opens the session in the same transaction that finds, links or creates the account.
+The cookie is cleared whatever the outcome; any failure lands on the sign-in page, and a user who
+declines on Google's screen lands there without an error.
 
 A quiz: the client draws a new order of questions and choices, scores the answers, and writes the
 attempt, with an id it generates, to its IndexedDB queue before sending anything. The end screen
@@ -326,6 +359,20 @@ for a user, back to draft.
   representation, correct answers included, since the client needs them to score; the role only
   decides which courses are visible. Authoring adds write operations, never a second model.
 
+- **The API runs the Google flow, not the browser.** The client secret, the code exchange and the
+  ID token check stay on the server, which ends the flow with the same cookie as a password
+  sign-in. Google's browser library would load a third-party script into the app and hand it an ID
+  token to forward, for nothing the redirect does not already give.
+- **The sign-in in progress lives in a cookie.** The `state`, the `nonce` and the PKCE verifier
+  belong to one browser for ten minutes; a cookie keeps them there with no table to clean.
+- **Google's keys are read at every sign-in.** Discovery and the signing keys cost two requests to
+  Google per sign-in, which is rare since a session lasts 30 days; in exchange, a key Google rotates
+  is never stale.
+- **Taking over an unverified account ends its password.** Until its email is verified, whoever
+  chose an account's password may not own the mailbox Google vouches for, so that password and
+  its sessions go. A verified email proves the password's owner read the same mailbox, so the
+  account keeps both ways in.
+
 ## Invariants and constraints
 
 - Content and progress rules hold in the schema itself, as
@@ -345,4 +392,5 @@ for a user, back to draft.
 
 - The interface exists in French only.
 - There is no password reset, and an account's email never changes.
+- An account created by signing in with Google has no password, and cannot set one.
 - The stack runs from Docker Compose only: there is no other deployment target.

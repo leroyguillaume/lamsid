@@ -26,3 +26,8 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# The Google sign-in tests draw RSA keys to sign their ID tokens: unoptimised,
+# each takes seconds.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3

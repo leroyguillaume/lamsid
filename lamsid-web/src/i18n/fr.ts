@@ -41,6 +41,8 @@ export const fr = {
 		invalidCredentials: "E-mail ou mot de passe incorrect.",
 		emailTaken: "Cet e-mail a déjà un compte. Connecte-toi plutôt.",
 		invalid: "E-mail invalide, ou mot de passe de moins de 8 caractères.",
+		withGoogle: "Continuer avec Google",
+		googleFailed: "La connexion avec Google a échoué. Réessaie.",
 	},
 	verifyEmail: {
 		title: "Vérifie ton e-mail",

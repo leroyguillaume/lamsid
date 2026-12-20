@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum, builder::NonEmptyStringValueParser};
 
 #[derive(Parser)]
 #[command(version, about = "Lamsid HTTP API")]
@@ -56,6 +56,9 @@ pub struct ServeArgs {
 
     #[command(flatten)]
     pub mail: MailArgs,
+
+    #[command(flatten)]
+    pub google: GoogleArgs,
 }
 
 /// The SMTP server that sends the email verification codes.
@@ -123,6 +126,35 @@ pub struct SuperAdminArgs {
         requires = "super_admin_email"
     )]
     pub super_admin_password: Option<String>,
+}
+
+/// Signing in with Google, offered when the OAuth client is set.
+#[derive(Args)]
+pub struct GoogleArgs {
+    /// Client id of the Google OAuth client; without it, the sign-in page
+    /// offers no Google button
+    #[arg(
+        long,
+        env = "LAMSID_GOOGLE_CLIENT_ID",
+        value_parser = NonEmptyStringValueParser::new(),
+        requires_all = ["google_client_secret", "public_url"]
+    )]
+    pub google_client_id: Option<String>,
+
+    /// Client secret of the Google OAuth client
+    #[arg(
+        long,
+        env = "LAMSID_GOOGLE_CLIENT_SECRET",
+        hide_env_values = true,
+        value_parser = NonEmptyStringValueParser::new(),
+        requires = "google_client_id"
+    )]
+    pub google_client_secret: Option<String>,
+
+    /// URL the browser opens the web app at (e.g. `http://localhost:8200`);
+    /// Google sends the browser back to `<URL>/api/v1/auth/google/callback`
+    #[arg(long, env = "LAMSID_PUBLIC_URL")]
+    pub public_url: Option<String>,
 }
 
 #[derive(Args)]

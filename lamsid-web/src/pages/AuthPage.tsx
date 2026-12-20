@@ -1,7 +1,8 @@
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation } from "react-router";
-import { ApiError, OfflineError } from "@/api/client";
+import { Link, useLocation, useSearchParams } from "react-router";
+import { ApiError, api, apiUrl, call, OfflineError } from "@/api/client";
+import { logger } from "@/lib/logger";
 import { useSession } from "@/session/SessionProvider";
 
 interface AuthPageProps {
@@ -12,6 +13,7 @@ export function AuthPage({ mode }: AuthPageProps) {
 	const { t } = useTranslation();
 	const { signIn, signUp } = useSession();
 	const location = useLocation();
+	const [searchParams] = useSearchParams();
 	const ids = {
 		email: useId(),
 		password: useId(),
@@ -20,9 +22,28 @@ export function AuthPage({ mode }: AuthPageProps) {
 	};
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [error, setError] = useState<string>();
+	const [error, setError] = useState<string | undefined>(() =>
+		searchParams.get("error") === "google" ? t("auth.googleFailed") : undefined,
+	);
 	const [busy, setBusy] = useState(false);
+	const [google, setGoogle] = useState(false);
 	const isSignUp = mode === "signUp";
+
+	useEffect(() => {
+		let cancelled = false;
+		call(api.GET("/v1/auth/methods"))
+			.then((methods) => {
+				if (!cancelled) {
+					setGoogle(methods.google);
+				}
+			})
+			.catch((cause: unknown) => {
+				logger.info("auth.methods.unavailable", { reason: String(cause) });
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	const errorMessage = (cause: unknown): string => {
 		if (cause instanceof OfflineError) {
@@ -109,6 +130,14 @@ export function AuthPage({ mode }: AuthPageProps) {
 					{t(isSignUp ? "auth.signUp" : "auth.signIn")}
 				</button>
 			</form>
+			{google ? (
+				<a
+					className="button button--secondary"
+					href={apiUrl("/v1/auth/google")}
+				>
+					{t("auth.withGoogle")}
+				</a>
+			) : null}
 			<Link
 				className="auth__switch"
 				to={isSignUp ? "/sign-in" : "/sign-up"}
