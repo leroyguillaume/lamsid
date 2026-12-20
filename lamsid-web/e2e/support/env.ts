@@ -1,13 +1,8 @@
 import { z } from "zod";
 
 const EnvSchema = z.object({
-	LAMSID_E2E_PORT: z.coerce.number().int().min(1).max(65535).default(8280),
-	LAMSID_E2E_MAILPIT_PORT: z.coerce
-		.number()
-		.int()
-		.min(1)
-		.max(65535)
-		.default(8281),
+	LAMSID_E2E_PORT: z.coerce.number().int().min(1).max(65535),
+	LAMSID_E2E_MAILPIT_PORT: z.coerce.number().int().min(1).max(65535),
 	LAMSID_SUPER_ADMIN_EMAIL: z.email(),
 	LAMSID_SUPER_ADMIN_PASSWORD: z.string().min(1),
 });

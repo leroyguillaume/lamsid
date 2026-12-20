@@ -91,11 +91,12 @@ task test:web -- quiz
 task test:e2e -- offline
 ```
 
-`task test:e2e` needs Docker: it builds the images, starts them as the Compose project
-`lamsid-e2e`, with no published port but the web app's (`127.0.0.1:8280`, `LAMSID_E2E_PORT` to move
-it) and Mailpit's, where the tests read the verification codes (`127.0.0.1:8281`,
-`LAMSID_E2E_MAILPIT_PORT`), and storage that goes with the containers, and removes it once the tests end, so it runs beside
-the development stack. [lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml)
+`task test:e2e` needs Docker: it builds the images, starts them as a Compose project of the
+checkout's own, `lamsid-e2e-<hash of its path>`, with no published port but the web app's and
+Mailpit's, where the tests read the verification codes, and storage that goes with the containers,
+and removes it once the tests end. Both ports are free ones Docker picks, which the script prints
+(`LAMSID_E2E_PORT` and `LAMSID_E2E_MAILPIT_PORT` fix them), so a run goes beside the development
+stack and beside runs from other worktrees. [lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml)
 holds those differences, and [lamsid-web/scripts/e2e.sh](lamsid-web/scripts/e2e.sh) draws a new
 super admin password for each run. A failed test keeps its trace in `lamsid-web/test-results/`:
 `npx playwright show-trace` opens it.
