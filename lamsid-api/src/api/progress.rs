@@ -110,7 +110,8 @@ pub struct QuizAttemptResultResponse {
 pub enum QuizAttemptOutcome {
     /// Recorded now or by an earlier request.
     Recorded,
-    /// The section no longer exists; the attempt is dropped.
+    /// The section no longer exists, or its whole course was deleted; the
+    /// attempt is dropped.
     SectionNotFound,
 }
 

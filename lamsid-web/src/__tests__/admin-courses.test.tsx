@@ -188,6 +188,47 @@ describe("editing a course", () => {
 	});
 });
 
+describe("deleting a course", () => {
+	it("says what is lost, can be cancelled, then deletes and goes back to the list", async () => {
+		const fake = fakeApi();
+		signedIn(fake, "admin");
+		const course = alphabetCourse();
+		publish(fake, course, darijaCourse());
+		const { user } = renderApp(`/admin/courses/${course.course.id}`);
+
+		await user.click(
+			await screen.findByRole("button", { name: fr.admin.course.delete }),
+		);
+		const dialog = screen.getByRole("alertdialog");
+		expect(dialog).toHaveAccessibleName(
+			fr.admin.course.confirmDelete.replace("{{title}}", "Alphabet arabe"),
+		);
+		expect(dialog).toHaveTextContent("définitif");
+		expect(dialog).toHaveTextContent("progression");
+		await user.click(
+			within(dialog).getByRole("button", { name: fr.admin.cancel }),
+		);
+		expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+		expect(fake.courses).toHaveLength(2);
+
+		await user.click(
+			screen.getByRole("button", { name: fr.admin.course.delete }),
+		);
+		await user.click(
+			within(screen.getByRole("alertdialog")).getByRole("button", {
+				name: fr.admin.confirm,
+			}),
+		);
+		const list = await screen.findByRole("list");
+		expect(within(list).getByText("Darija algérienne")).toBeInTheDocument();
+		expect(within(list).queryByText("Alphabet arabe")).not.toBeInTheDocument();
+		expect(fake.courses.map((c) => c.course.title)).toEqual([
+			"Darija algérienne",
+		]);
+		expect(fake.requests).toContain(`DELETE /v1/courses/${course.course.id}`);
+	});
+});
+
 describe("editing a section", () => {
 	it("renames it, adds and reorders its lessons, and leads to its quiz", async () => {
 		const fake = fakeApi();

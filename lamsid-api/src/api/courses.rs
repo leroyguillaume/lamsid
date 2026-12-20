@@ -12,7 +12,10 @@ use validator::{Validate, ValidationError};
 
 use super::{
     AppState, TAG_AUTHORING, TAG_CATALOGUE,
-    content::{COURSE_COLUMNS, Child, CourseRow, reorder, sees_drafts, visible_course},
+    content::{
+        AudioScope, COURSE_COLUMNS, Child, CourseRow, audio_keys_below, reorder, sees_drafts,
+        visible_course,
+    },
     error::{AppError, ProblemCode, violated_constraint},
     extract::{AdminRole, ApiPath, ListQuery, Session, ValidJson},
     lessons::LessonOutlineResponse,
@@ -196,6 +199,18 @@ pub fn routes() -> ApiRouter<AppState> {
                         "The new `kind` does not allow an element the course holds: a `letter` \
                          in an `islam` course, a `verse` in an `arabic` one (`kind_not_allowed`).",
                     )
+            })
+            .delete_with(delete_course, |op| {
+                op.id("deleteCourse")
+                    .tag(TAG_AUTHORING)
+                    .summary("Delete a course")
+                    .description(
+                        "Deletes its sections, lessons, elements, audios and quizzes, and every \
+                         enrollment in it, progress included. The XP earned in the course and \
+                         the badges stay with their users. Answers `204` when the course is \
+                         already gone.",
+                    )
+                    .problem(404, "The identifier is malformed (`not_found`).")
             }),
         )
         .api_route(
@@ -355,6 +370,37 @@ async fn update_course(
         "course updated"
     );
     Ok(Json(course.into()))
+}
+
+async fn delete_course(
+    State(state): State<AppState>,
+    session: Session<AdminRole>,
+    ApiPath(path): ApiPath<CoursePath>,
+) -> Result<NoContent, AppError> {
+    let mut tx = state.pool.begin().await?;
+    let audio_keys = audio_keys_below(&mut tx, AudioScope::Course, path.course_id).await?;
+    // The course's cascade reaches its elements before the choices naming
+    // them, and `choices_element_fkey` then fails: the quizzes go first.
+    sqlx::query("DELETE FROM questions WHERE course_id = $1")
+        .bind(path.course_id)
+        .execute(&mut *tx)
+        .await?;
+    let deleted = sqlx::query("DELETE FROM courses WHERE id = $1")
+        .bind(path.course_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    if deleted > 0 {
+        tracing::info!(
+            course_id = %path.course_id,
+            user_id = %session.user_id,
+            audios = audio_keys.len(),
+            "course deleted"
+        );
+        state.audio.delete_quietly(&audio_keys).await;
+    }
+    Ok(NoContent)
 }
 
 async fn update_section_order(

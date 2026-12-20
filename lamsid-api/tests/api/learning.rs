@@ -362,3 +362,62 @@ async fn awards_each_badge_once(pool: PgPool) {
         first["badges"][0]["awardedAt"]
     );
 }
+
+#[sqlx::test]
+async fn keeps_xp_badges_and_streak_earned_in_a_deleted_course(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let user = app.user("amine@example.org").await;
+    let (deleted, gone) = published_course(&admin, 2).await;
+    let (kept, sections) = published_course(&admin, 8).await;
+    let earlier = attempt(&gone[0], 5, "2026-12-01");
+    send_attempts(
+        &user,
+        &[
+            earlier.clone(),
+            attempt(&gone[0], 4, "2026-12-01"),
+            attempt(&gone[1], 4, "2026-12-02"),
+        ],
+    )
+    .await;
+    let seven: Vec<Value> = sections[..7]
+        .iter()
+        .map(|section| attempt(section, 5, "2026-12-03"))
+        .collect();
+    send_attempts(&user, &seven).await;
+    let before = user.get("/v1/users/me/gamification").await.json();
+    assert_eq!(before["xp"], 460);
+
+    admin
+        .delete(&format!("/v1/courses/{deleted}"))
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    let after = user.get("/v1/users/me/gamification").await.json();
+    assert_eq!(after["xp"], 460);
+    assert_eq!(after["streak"], before["streak"]);
+    assert_eq!(after["streak"]["days"], 3);
+    assert_eq!(after["badges"], before["badges"]);
+    assert!(!after["badges"][1]["awardedAt"].is_null());
+    user.get(&format!("/v1/users/me/enrollments/{deleted}"))
+        .await
+        .expect(StatusCode::NOT_FOUND);
+    let enrollments = user.get("/v1/users/me/enrollments").await.json();
+    assert_eq!(enrollments["total"], 1);
+    assert_eq!(enrollments["items"][0]["course"]["id"], kept.as_str());
+
+    let late = attempt(&gone[1], 5, "2026-12-04");
+    let last = attempt(&sections[7], 5, "2026-12-04");
+    let reply = send_attempts(&user, &[earlier, late, last]).await;
+    let outcomes: Vec<&str> = reply["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["outcome"].as_str().unwrap())
+        .collect();
+    assert_eq!(outcomes, ["recorded", "section_not_found", "recorded"]);
+    let gamification = user.get("/v1/users/me/gamification").await.json();
+    assert_eq!(gamification["xp"], 510);
+    assert_eq!(gamification["badges"][2]["badge"], "ten_sections_passed");
+    assert!(!gamification["badges"][2]["awardedAt"].is_null());
+}

@@ -238,6 +238,9 @@ export const fr = {
 			settings: "Informations",
 			outline: "Plan du cours",
 			kindLocked: "Le cours contient des éléments que ce type n'autorise pas.",
+			delete: "Supprimer le cours",
+			confirmDelete:
+				"Supprimer « {{title}} » ? C'est définitif : ses sections, leçons, quiz et audios sont effacés, et les élèves y perdent leur progression. Les XP et badges déjà gagnés leur restent.",
 		},
 		save: "Enregistrer",
 		saved: "Enregistré.",

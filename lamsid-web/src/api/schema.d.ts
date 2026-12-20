@@ -147,7 +147,11 @@ export interface paths {
          */
         put: operations["updateCourse"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a course
+         * @description Deletes its sections, lessons, elements, audios and quizzes, and every enrollment in it, progress included. The XP earned in the course and the badges stay with their users. Answers `204` when the course is already gone.
+         */
+        delete: operations["deleteCourse"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1852,6 +1856,62 @@ export interface operations {
             };
             /** @description The body does not match the schema or breaks a rule (`validation_failed`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session cookie (`not_authenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Requires the `admin` role or above (`forbidden`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The identifier is malformed (`not_found`). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

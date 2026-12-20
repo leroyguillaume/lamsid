@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
 	createSection,
+	deleteCourse,
 	deleteSection,
 	orderSections,
 	updateCourse,
@@ -13,6 +15,69 @@ import { CourseForm } from "@/components/admin/CourseForm";
 import { FormError } from "@/components/admin/Fields";
 import { TitleForm } from "@/components/admin/TitleForm";
 import { useEditor } from "@/pages/admin/CourseEditorPage";
+
+/** Deletes the course, once the admin has read what goes with it. */
+function DeleteCourse({
+	courseId,
+	title,
+}: {
+	courseId: string;
+	title: string;
+}) {
+	const { t } = useTranslation();
+	const navigate = useNavigate();
+	const [confirming, setConfirming] = useState(false);
+	const { busy, message, run, clear } = useAction();
+
+	if (!confirming) {
+		return (
+			<button
+				type="button"
+				className="button button--ghost"
+				onClick={() => setConfirming(true)}
+			>
+				{t("admin.course.delete")}
+			</button>
+		);
+	}
+	return (
+		<div
+			className="card confirm"
+			role="alertdialog"
+			aria-labelledby="delete-course-question"
+		>
+			<p id="delete-course-question">
+				{t("admin.course.confirmDelete", { title })}
+			</p>
+			<div className="confirm__actions">
+				<button
+					type="button"
+					className="button button--ghost"
+					onClick={() => {
+						clear();
+						setConfirming(false);
+					}}
+				>
+					{t("admin.cancel")}
+				</button>
+				<button
+					type="button"
+					className="button button--danger"
+					disabled={busy}
+					onClick={() =>
+						void run(async () => {
+							await deleteCourse(courseId);
+							navigate("/admin", { replace: true });
+						})
+					}
+				>
+					{t("admin.confirm")}
+				</button>
+			</div>
+			<FormError message={message} />
+		</div>
+	);
+}
 
 /** A course's information, and its sections in order. */
 export function CourseOverview() {
@@ -95,6 +160,9 @@ export function CourseOverview() {
 						reload();
 					}}
 				/>
+			</section>
+			<section className="group">
+				<DeleteCourse courseId={course.id} title={course.title} />
 			</section>
 		</>
 	);

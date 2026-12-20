@@ -1,6 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { loadCourse, loadLesson, loadSection } from "@/data/repository";
+import { cacheKeys, readCache } from "@/offline/cache";
 import {
 	downloadCourse,
 	getAudioBlob,
@@ -8,8 +9,9 @@ import {
 	isOutdated,
 	listPackages,
 	removeCourse,
+	removeCoursesNotIn,
 } from "@/offline/packages";
-import { alphabetCourse, audio, phrase } from "@/test/fixtures";
+import { alphabetCourse, audio, darijaCourse, phrase } from "@/test/fixtures";
 import { publish, signedIn } from "@/test/render";
 import { fakeApi, server } from "@/test/server";
 
@@ -110,6 +112,35 @@ describe("downloading a course", () => {
 		expect(await listPackages()).toEqual([]);
 		const first = course.audios[0];
 		expect(first ? await getAudioBlob(first.id) : "missing").toBeUndefined();
+	});
+});
+
+describe("removing deleted courses", () => {
+	it("removes the downloads the API no longer lists, with their audios and the course kept for offline", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const deleted = alphabetCourse();
+		const kept = darijaCourse();
+		publish(fake, deleted, kept);
+		await loadCourse(deleted.course.id);
+		await downloadCourse(deleted.course.id);
+		await downloadCourse(kept.course.id);
+
+		const removed = await removeCoursesNotIn(new Set([kept.course.id]));
+
+		expect(removed).toEqual([deleted.course.id]);
+		expect((await listPackages()).map((p) => p.courseId)).toEqual([
+			kept.course.id,
+		]);
+		const first = deleted.audios[0];
+		expect(first ? await getAudioBlob(first.id) : "missing").toBeUndefined();
+		expect(
+			await readCache(cacheKeys.course(deleted.course.id)),
+		).toBeUndefined();
+		vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+		await expect(loadCourse(deleted.course.id)).rejects.toMatchObject({
+			name: "OfflineError",
+		});
 	});
 });
 

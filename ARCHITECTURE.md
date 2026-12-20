@@ -100,9 +100,10 @@ once recorded, and served as they are, which an object store does better than a 
 API reads and writes it, through `object_store`
 ([lamsid-api/src/storage.rs](lamsid-api/src/storage.rs)): each audio is the object
 `audios/{audioId}` of one bucket, stored with its content type. The API deletes an object once the
-row naming it is gone — a replaced audio, a deleted element, lesson or section — and logs a failure
-to delete rather than failing the request, since an orphan object breaks nothing. The stack's
-SeaweedFS runs without credentials, so the API sends unsigned requests unless it is given keys.
+row naming it is gone — a replaced audio, a deleted element, lesson, section or course — and logs a
+failure to delete rather than failing the request, since an orphan object breaks nothing. The
+stack's SeaweedFS runs without credentials, so the API sends unsigned requests unless it is given
+keys.
 
 ## API
 
@@ -157,12 +158,15 @@ erDiagram
     elements ||--o{ questions : "is the source of"
     elements ||--o{ choices : "is the audio of"
     courses ||--o{ enrollments : "has"
-    enrollments ||--o{ quiz_attempts : "records"
+    users ||--o{ quiz_attempts : "makes"
+    enrollments |o--o{ quiz_attempts : "records"
     sections |o--o{ quiz_attempts : "is attempted in"
 ```
 
 - **A course** is `arabic`, with a `variant` (`literary` or `darija`), or `islam`, without one.
   It is a `draft` or `published`; users see published courses only. There is no review step.
+  Deleting a course deletes its content, its audios and its enrollments, progress included; the
+  XP and the badges earned in it stay with their users.
 - **A section** holds lessons then a quiz; **a lesson** is a page of **elements**, each of one
   kind: a `letter` (its four forms and one audio, `arabic` courses only), a `phrase` (Arabic,
   translation, optional transliteration, one audio), a `verse` (surah and verse numbers, Warsh
@@ -172,7 +176,8 @@ erDiagram
   `audio_to_text`, `text_to_audio`, `text_to_translation` or `audio_to_translation`. Its choices
   are written by hand, exactly one correct; a `text_to_audio` choice is the audio of an element
   of the same course, any other choice a text.
-- **An enrollment** ties a user to a course; **a quiz attempt** belongs to an enrollment.
+- **An enrollment** ties a user to a course; **a quiz attempt** belongs to its user, and to
+  their enrollment in the course for as long as the course exists.
 - **`courses.content_version`** is the version of the offline package: triggers bump it on any
   change to the course's content, so a client holding a package with another version knows an
   update exists.
@@ -190,7 +195,9 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
 - there is one `super_admin`, and emails are stored lower-cased, unique;
 - an enrollment's `completed_at`, once set, never changes;
 - an attempt's `passed` is computed from its score, and the 50 XP of a first pass can be awarded
-  once per user and section.
+  once per user and section;
+- an attempt outlives its section and its course: their deletion clears its `section_id` and its
+  `course_id`, and keeps the attempt and its XP.
 
 ## Learning rules
 
@@ -207,16 +214,16 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   then, to the moment the last of them was first passed, and kept, even if sections are added
   afterwards.
 - **XP.** The first pass of a section earns 50 XP, every later pass of it 10. The XP is stored on
-  the attempt that earned it, so it survives the deletion of the section, whose attempts only lose
-  their `section_id`.
+  the attempt that earned it, so it survives the deletion of the section or of the whole course,
+  whose attempts only lose their `section_id` and `course_id`.
 - **Streak.** The number of consecutive days, as the device's calendar counts them
   (`local_date`), with at least one finished attempt. The server reports the latest run and its
   last day; whether it is still alive depends on the client's today.
 - **Badges.** A fixed list in the code, awarded once and kept: first section passed, first
   course completed, ten sections passed, a 7-day streak, a 30-day streak. Each batch of attempts
-  checks them all: sections passed count the first passes, deleted sections included, and the
-  streak badges look at the longest run of days ever, so attempts sent late still count. There is
-  no leaderboard and no lives.
+  checks them all: sections passed count the first passes, deleted sections and courses included,
+  and the streak badges look at the longest run of days ever, so attempts sent late still count.
+  There is no leaderboard and no lives.
 - **Offline.** "Download this course" fetches the course's package and every audio it lists.
   Attempts made offline are queued with an id the client generates, and sent in batches of at
   most 100 when the network returns; an id already recorded is not recorded again, so a batch can
@@ -238,14 +245,17 @@ attempt, with an id it generates, to its IndexedDB queue before sending anything
 computes the XP, the badges and the unlocked sections from the queue and the last known progress,
 since the API answers a batch with each attempt's outcome only. The queue is sent whenever the app
 starts, the network returns or an attempt is added; an attempt leaves it once the API reports it
-`recorded` or `section_not_found`, and a batch the API rejects as invalid is dropped, so that it
-cannot block the ones behind it. Until then, every progress the app shows counts the queued
-attempts.
+`recorded`, or `section_not_found` when its section or its whole course was deleted, and a batch
+the API rejects as invalid is dropped, so that it cannot block the ones behind it. Until then,
+every progress the app shows counts the queued attempts.
 
 Downloading a course stores its package and the audios it lists, fetching only those not already
 stored and deleting those it no longer lists. A course whose `packageVersion` differs from the
 stored package's `version` shows that an update is available; lessons and quizzes read the stored
-package whenever the API cannot be reached, and audios play from it.
+package whenever the API cannot be reached, and audios play from it. Whenever the app starts or
+the network returns, it compares the downloaded courses with those the API lists, and removes from
+the device, audios and last answers included, every course the list no longer holds: deleted, or,
+for a user, back to draft.
 
 ## Design decisions
 

@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { fetchCourses } from "@/data/repository";
 import type { PendingAttempt } from "@/learning/progress";
 import { logger } from "@/lib/logger";
 import { useOnline } from "@/lib/useOnline";
@@ -17,7 +18,12 @@ import {
 	pendingAttempts,
 } from "@/offline/attempts";
 import type { StoredPackage } from "@/offline/db";
-import { downloadCourse, listPackages, removeCourse } from "@/offline/packages";
+import {
+	downloadCourse,
+	listPackages,
+	removeCourse,
+	removeCoursesNotIn,
+} from "@/offline/packages";
 
 export interface DownloadState {
 	done: number;
@@ -80,6 +86,24 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 		await refreshPending();
 	}, [refreshPending]);
 
+	const removeDeletedCourses = useCallback(async () => {
+		if ((await listPackages()).length === 0) {
+			return;
+		}
+		try {
+			const visible = new Set((await fetchCourses()).map((c) => c.id));
+			const removed = await removeCoursesNotIn(visible);
+			if (removed.length > 0) {
+				logger.info("offline.deleted_courses_removed", { removed });
+				await refreshPackages();
+			}
+		} catch (error) {
+			logger.info("offline.deleted_courses_check_deferred", {
+				reason: String(error),
+			});
+		}
+	}, [refreshPackages]);
+
 	useEffect(() => {
 		void refreshPackages();
 	}, [refreshPackages]);
@@ -87,10 +111,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		if (online) {
 			void sync();
+			void removeDeletedCourses();
 		} else {
 			void refreshPending();
 		}
-	}, [online, sync, refreshPending]);
+	}, [online, sync, refreshPending, removeDeletedCourses]);
 
 	const submitAttempt = useCallback(
 		async (pending: PendingAttempt) => {

@@ -143,6 +143,55 @@ async fn deletes_the_files_with_their_elements(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn deletes_every_file_of_a_deleted_course(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (course, section, lesson) = admin.course("islam").await;
+    let other_lesson = admin
+        .lesson(&admin.section(&course, "Deux").await, "Leçon")
+        .await;
+    let (kept_course, _, kept_lesson) = admin.course("islam").await;
+    let mut audios = Vec::new();
+    for lesson in [&lesson, &lesson, &other_lesson] {
+        let element = admin.phrase(lesson, "سلام").await;
+        let audio = admin
+            .upload(&format!("/v1/elements/{element}/audio"), "audio/mpeg", b"x")
+            .await
+            .id();
+        audios.push(audio);
+    }
+    let source = admin.phrase(&lesson, "شكرا").await;
+    admin.question(&section, &source).await;
+    let kept_element = admin.phrase(&kept_lesson, "سلام").await;
+    let kept = admin
+        .upload(
+            &format!("/v1/elements/{kept_element}/audio"),
+            "audio/mpeg",
+            b"x",
+        )
+        .await
+        .id();
+
+    admin
+        .delete(&format!("/v1/courses/{course}"))
+        .await
+        .expect(StatusCode::NO_CONTENT);
+
+    for audio in &audios {
+        assert!(app.audio.get(&format!("audios/{audio}")).await.is_err());
+        admin
+            .get(&format!("/v1/audios/{audio}"))
+            .await
+            .expect(StatusCode::NOT_FOUND);
+    }
+    assert!(app.audio.get(&format!("audios/{kept}")).await.is_ok());
+    admin
+        .get(&format!("/v1/courses/{kept_course}"))
+        .await
+        .expect(StatusCode::OK);
+}
+
+#[sqlx::test]
 async fn serves_users_the_audio_of_published_courses_only(pool: PgPool) {
     let app = TestApp::new(pool);
     let admin = app.admin("admin@example.org").await;
