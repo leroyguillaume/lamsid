@@ -63,9 +63,9 @@ The web image reads one:
 
 ### Usage
 
-The administration needs a `super_admin`: Compose passes `LAMSID_SUPER_ADMIN_EMAIL` and
-`LAMSID_SUPER_ADMIN_PASSWORD` to the API from your shell or from a `.env` file next to
-[docker-compose.yaml](docker-compose.yaml).
+The stack starts with a `super_admin` for local use, `admin@lamsid.local` with the password
+`lamsid-admin`. `LAMSID_SUPER_ADMIN_EMAIL` and `LAMSID_SUPER_ADMIN_PASSWORD`, from your shell or
+from a `.env` file next to [docker-compose.yaml](docker-compose.yaml), replace them.
 
 ```sh
 docker compose up -d --build
