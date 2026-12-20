@@ -10,5 +10,5 @@ BIND_ADDR = "127.0.0.1:3200"
 # The SeaweedFS of the stack takes unsigned requests: no credentials.
 AWS_ENDPOINT_URL = "http://localhost:8333"
 # A super admin for the local database only.
-LAMSID_SUPER_ADMIN_EMAIL = "admin@lamsid.localhost"
+LAMSID_SUPER_ADMIN_EMAIL = "admin@lamsid.local"
 LAMSID_SUPER_ADMIN_PASSWORD = "lamsid-admin"

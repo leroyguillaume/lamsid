@@ -47,7 +47,7 @@ services:
       DATABASE_URL: postgres://lamsid:lamsid@postgres:5432/lamsid
       AWS_ENDPOINT_URL: http://seaweedfs:8333
       # A super admin for the local stack only; the shell or a .env file overrides it.
-      LAMSID_SUPER_ADMIN_EMAIL: ${LAMSID_SUPER_ADMIN_EMAIL:-admin@lamsid.localhost}
+      LAMSID_SUPER_ADMIN_EMAIL: ${LAMSID_SUPER_ADMIN_EMAIL:-admin@lamsid.local}
       LAMSID_SUPER_ADMIN_PASSWORD: ${LAMSID_SUPER_ADMIN_PASSWORD:-lamsid-admin}
     ports:
       - 3200:3000

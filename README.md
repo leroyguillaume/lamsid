@@ -63,7 +63,7 @@ The web image reads one:
 
 ### Usage
 
-The stack starts with a `super_admin` for local use, `admin@lamsid.localhost` with the password
+The stack starts with a `super_admin` for local use, `admin@lamsid.local` with the password
 `lamsid-admin`. `LAMSID_SUPER_ADMIN_EMAIL` and `LAMSID_SUPER_ADMIN_PASSWORD`, from your shell or
 from a `.env` file next to [docker-compose.yaml](docker-compose.yaml), replace them.
 
