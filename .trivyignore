@@ -1,0 +1,9 @@
+# The web image's busybox, busybox-binsh and ssl_client are fixed on amd64 but not on arm64, where
+# Alpine 3.24 only publishes 1.37.0-r32. Each entry expires so that it cannot outlive that gap.
+
+# busybox wget, FTP resume heap overflow: wget only runs the image's healthcheck, over HTTP to
+# 127.0.0.1, never FTP.
+CVE-2026-124747 exp:2027-01-16
+# busybox ash, ifsbreakup() heap overflow: the shell only runs nginx's entrypoint scripts, on
+# input the image itself sets.
+CVE-2026-38754 exp:2027-01-16
