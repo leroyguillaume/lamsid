@@ -1,11 +1,16 @@
 import { screen, waitFor } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fr } from "@/i18n/fr";
+import * as attempts from "@/offline/attempts";
 import { pendingAttempts } from "@/offline/attempts";
 import { alphabetCourse, darijaCourse } from "@/test/fixtures";
 import { publish, renderApp, setOnline, signedIn } from "@/test/render";
 import { fakeApi } from "@/test/server";
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 beforeEach(() => {
 	// A generator stuck at its top keeps the order as written: the fixtures'
@@ -204,5 +209,44 @@ describe("quiz", () => {
 		setOnline(true);
 		await waitFor(() => expect(fake.attempts.size).toBe(1));
 		expect(await pendingAttempts()).toEqual([]);
+	});
+
+	it("reaches the result without crypto.randomUUID", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		publish(fake, course);
+		vi.stubGlobal("crypto", {
+			getRandomValues: crypto.getRandomValues.bind(crypto),
+			subtle: crypto.subtle,
+		});
+		const { user } = renderApp(`/sections/${course.sections[0]?.id}/quiz`);
+
+		await takeAlphabetQuiz(user);
+
+		expect(
+			await screen.findByRole("heading", { name: fr.result.passed }),
+		).toBeInTheDocument();
+	});
+
+	it("says when the attempt cannot be saved and saves it on retry", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		publish(fake, course);
+		vi.spyOn(attempts, "enqueueAttempt").mockRejectedValueOnce(
+			new Error("storage unavailable"),
+		);
+		const { user } = renderApp(`/sections/${course.sections[0]?.id}/quiz`);
+
+		await takeAlphabetQuiz(user);
+
+		expect(await screen.findByText(fr.quiz.saveFailed)).toBeInTheDocument();
+		expect(fake.attempts.size).toBe(0);
+		await user.click(screen.getByRole("button", { name: fr.quiz.saveRetry }));
+		expect(
+			await screen.findByRole("heading", { name: fr.result.passed }),
+		).toBeInTheDocument();
+		expect(fake.attempts.size).toBe(1);
 	});
 });

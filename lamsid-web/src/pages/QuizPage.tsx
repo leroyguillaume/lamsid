@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import type { Choice, LessonElement, Question, Section } from "@/api/types";
@@ -16,12 +16,14 @@ import {
 	loadSection,
 } from "@/data/repository";
 import { localDate } from "@/learning/dates";
+import type { PendingAttempt } from "@/learning/progress";
 import { attemptOutcome } from "@/learning/progress";
 import { scoreAnswers } from "@/learning/score";
 import { prepareQuiz } from "@/learning/shuffle";
 import { isArabic } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { useResource } from "@/lib/useResource";
+import { newId } from "@/lib/uuid";
 import { useOffline } from "@/offline/OfflineProvider";
 
 type PromptKey =
@@ -258,37 +260,52 @@ function QuizRunner({
 	const [selected, setSelected] = useState<Choice>();
 	const [revealed, setRevealed] = useState(false);
 	const [result, setResult] = useState<QuizResultData>();
+	const [saveFailed, setSaveFailed] = useState(false);
+	// Kept across retries: the server dedupes on the attempt id.
+	const pendingAttempt = useRef<PendingAttempt | undefined>(undefined);
 	const courseUrl = `/courses/${section.courseId}`;
 	const question = questions[index];
 
 	const finish = async (all: Choice[]) => {
-		const now = new Date();
-		const score = scoreAnswers(all);
-		const pending = {
-			courseId: section.courseId,
-			attempt: {
-				id: crypto.randomUUID(),
+		setSaveFailed(false);
+		try {
+			if (!pendingAttempt.current) {
+				const now = new Date();
+				pendingAttempt.current = {
+					courseId: section.courseId,
+					attempt: {
+						id: newId(),
+						sectionId: section.id,
+						score: scoreAnswers(all),
+						questionCount: questions.length,
+						completedAt: now.toISOString(),
+						localDate: localDate(now),
+					},
+				};
+			}
+			const pending = pendingAttempt.current;
+			const { score } = pending.attempt;
+			const before = await loadLearnerState().catch(loadCachedLearnerState);
+			const outcome = attemptOutcome(
+				before,
+				pending,
+				progress.course.sections.map((s) => s.id),
+			);
+			const sent = await submitAttempt(pending);
+			logger.info("quiz.finished", {
 				sectionId: section.id,
 				score,
 				questionCount: questions.length,
-				completedAt: now.toISOString(),
-				localDate: localDate(now),
-			},
-		};
-		const before = await loadLearnerState().catch(loadCachedLearnerState);
-		const outcome = attemptOutcome(
-			before,
-			pending,
-			progress.course.sections.map((s) => s.id),
-		);
-		const sent = await submitAttempt(pending);
-		logger.info("quiz.finished", {
-			sectionId: section.id,
-			score,
-			questionCount: questions.length,
-			sent,
-		});
-		setResult({ score, questionCount: questions.length, outcome, sent });
+				sent,
+			});
+			setResult({ score, questionCount: questions.length, outcome, sent });
+		} catch (error) {
+			logger.error("quiz.finish_failed", {
+				sectionId: section.id,
+				error: String(error),
+			});
+			setSaveFailed(true);
+		}
 	};
 
 	if (result) {
@@ -299,6 +316,24 @@ function QuizRunner({
 				sectionId={section.id}
 				onRetry={onRetry}
 			/>
+		);
+	}
+
+	if (saveFailed) {
+		return (
+			<>
+				<TopBar to={courseUrl} label={t("quiz.quit")} icon="close" />
+				<div className="status" role="alert">
+					<p className="status__message">{t("quiz.saveFailed")}</p>
+					<button
+						type="button"
+						className="button button--primary"
+						onClick={() => void finish(answers)}
+					>
+						{t("quiz.saveRetry")}
+					</button>
+				</div>
+			</>
 		);
 	}
 
