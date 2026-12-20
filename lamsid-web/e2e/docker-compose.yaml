@@ -1,6 +1,6 @@
 # Layered over the root docker-compose.yaml for the end-to-end tests: a stack
-# of its own, with fresh storage, reachable through the web app's port alone,
-# so that it runs beside a development stack.
+# of its own, with fresh storage, reachable through the web app's port and
+# Mailpit's inbox alone, so that it runs beside a development stack.
 services:
   postgres:
     ports: !reset []
@@ -13,6 +13,10 @@ services:
     volumes: !reset []
     tmpfs:
       - /data
+
+  mailpit:
+    ports: !override
+      - 127.0.0.1:${LAMSID_E2E_MAILPIT_PORT:-8281}:8025
 
   api:
     ports: !reset []

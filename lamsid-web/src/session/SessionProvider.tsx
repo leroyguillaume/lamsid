@@ -27,6 +27,8 @@ interface SessionContextValue {
 	state: SessionState;
 	signIn: (credentials: Credentials) => Promise<void>;
 	signUp: (credentials: Credentials) => Promise<void>;
+	verifyEmail: (code: string) => Promise<void>;
+	sendVerificationCode: () => Promise<void>;
 	signOut: () => Promise<void>;
 }
 
@@ -91,6 +93,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		[signedIn],
 	);
 
+	const verifyEmail = useCallback(
+		async (code: string) => {
+			signedIn(
+				await call(
+					api.PUT("/v1/users/me/email-verification", { body: { code } }),
+				),
+			);
+		},
+		[signedIn],
+	);
+
+	const sendVerificationCode = useCallback(async () => {
+		await call(api.POST("/v1/users/me/email-verification-codes"));
+	}, []);
+
 	// Offline, the cookie would outlive the local sign-out and sign the user
 	// back in on the next start: the call must reach the API first.
 	const signOut = useCallback(async () => {
@@ -100,8 +117,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 	}, [signedOut]);
 
 	const value = useMemo(
-		() => ({ state, signIn, signUp, signOut }),
-		[state, signIn, signUp, signOut],
+		() => ({
+			state,
+			signIn,
+			signUp,
+			verifyEmail,
+			sendVerificationCode,
+			signOut,
+		}),
+		[state, signIn, signUp, verifyEmail, sendVerificationCode, signOut],
 	);
 	return (
 		<SessionContext.Provider value={value}>{children}</SessionContext.Provider>

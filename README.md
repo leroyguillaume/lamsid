@@ -15,7 +15,8 @@ darija, and Islam as taught in Algeria: Sunni, of the Maliki school, with the Qu
 Warsh reading. Its interface is in French.
 
 It is a Progressive Web App backed by a JSON API: the web app is served as static files, the API
-keeps its data in PostgreSQL, and the stack includes S3-compatible object storage for audio.
+keeps its data in PostgreSQL, and the stack includes S3-compatible object storage for audio and an
+SMTP server for the emails that verify new accounts.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and the reasoning behind it.
 
@@ -52,6 +53,8 @@ these environment variables:
 | `AWS_ENDPOINT_URL` | no | AWS | S3 endpoint of another store, such as `http://seaweedfs:8333`; an `http://` URL allows plain HTTP |
 | `AWS_ACCESS_KEY_ID` | no | — | Access key id; without it, the S3 requests are unsigned |
 | `AWS_SECRET_ACCESS_KEY` | with the key id | — | Secret access key |
+| `SMTP_URL` | yes | — | SMTP server sending the verification codes: `smtps://user:password@host:465`, `smtp://user:password@host:587?tls=required` for STARTTLS, or `smtp://host:1025` in plain text for a local server |
+| `MAIL_FROM` | yes | — | Sender of the emails, such as `Lamsid <no-reply@example.org>` |
 | `LAMSID_SUPER_ADMIN_EMAIL` | no | — | Email of the `super_admin`, created or promoted on start-up; whoever held the role becomes an `admin` |
 | `LAMSID_SUPER_ADMIN_PASSWORD` | with the email | — | Password of the `super_admin`, at least 8 characters, reset on each start |
 
@@ -64,7 +67,8 @@ The web image reads one:
 ### Usage
 
 The stack starts with a `super_admin` for local use, `admin@lamsid.local` with the password
-`lamsid-admin`. `LAMSID_SUPER_ADMIN_EMAIL` and `LAMSID_SUPER_ADMIN_PASSWORD`, from your shell or
+`lamsid-admin`, whose email counts as verified. Every email the stack sends lands in Mailpit, where
+the code that verifies a new account can be read. `LAMSID_SUPER_ADMIN_EMAIL` and `LAMSID_SUPER_ADMIN_PASSWORD`, from your shell or
 from a `.env` file next to [docker-compose.yaml](docker-compose.yaml), replace them.
 
 ```sh
@@ -77,6 +81,7 @@ docker compose up -d --build
 | <http://localhost:8200/api/docs> | the API reference, rendered by Scalar from `/api/openapi.json` |
 | <http://localhost:3200/healthz> | the API health probe, which answers `200` while the database is reachable |
 | <http://localhost:8333> | the SeaweedFS S3 endpoint |
+| <http://localhost:8025> | the Mailpit inbox, holding every email sent |
 
 ```sh
 docker compose down

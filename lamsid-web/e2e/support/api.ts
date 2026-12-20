@@ -24,6 +24,7 @@ import type {
 } from "@/api/types";
 import { toneWav } from "./audio";
 import { env } from "./env";
+import { verificationCode } from "./mailbox";
 
 export type CreateQuizAttemptsRequest =
 	components["schemas"]["CreateQuizAttemptsRequest"];
@@ -67,10 +68,13 @@ export class Api {
 		return new Api(context, session.user);
 	}
 
+	/** Signs up and verifies the email with the code sent to it. */
 	static async signUp(credentials: Credentials): Promise<Api> {
 		const context = await Api.context();
+		await json<User>(context.post("v1/users", { data: credentials }));
+		const code = await verificationCode(credentials.email);
 		const user = await json<User>(
-			context.post("v1/users", { data: credentials }),
+			context.put("v1/users/me/email-verification", { data: { code } }),
 		);
 		return new Api(context, user);
 	}

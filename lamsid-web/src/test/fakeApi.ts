@@ -30,7 +30,14 @@ export interface FakeApi {
 	awarded: Map<Badge, string>;
 	/** Every request the fake answered, as `METHOD /path`. */
 	requests: string[];
+	/** How many verification codes went out, at sign-up and on request. */
+	codesSent: number;
+	/** The problem the next request for a verification code answers, if any. */
+	nextCodeProblem: ProblemCode | undefined;
 }
+
+/** The code every verification email of the fake carries. */
+export const VERIFICATION_CODE = "246810";
 
 export function createFakeApi(): FakeApi {
 	return {
@@ -41,6 +48,8 @@ export function createFakeApi(): FakeApi {
 		attempts: new Map(),
 		awarded: new Map(),
 		requests: [],
+		codesSent: 0,
+		nextCodeProblem: undefined,
 	};
 }
 
@@ -49,12 +58,14 @@ export function addUser(
 	email: string,
 	password: string,
 	role: User["role"] = "user",
+	emailVerifiedAt: string | null = "2026-12-01T09:05:00Z",
 ): User {
 	const user: User = {
 		id: crypto.randomUUID(),
 		email,
 		role,
 		createdAt: "2026-12-01T09:00:00Z",
+		emailVerifiedAt,
 	};
 	fake.users.set(email, { user, password });
 	return user;
@@ -276,8 +287,43 @@ export function handlers(fake: FakeApi) {
 			if (fake.users.has(body.email.toLowerCase())) {
 				return problem(409, "email_taken");
 			}
-			fake.session = addUser(fake, body.email.toLowerCase(), body.password);
+			fake.session = addUser(
+				fake,
+				body.email.toLowerCase(),
+				body.password,
+				"user",
+				null,
+			);
+			fake.codesSent += 1;
 			return HttpResponse.json(fake.session satisfies User, { status: 201 });
+		}),
+		http.post(`${API}/users/me/email-verification-codes`, ({ request }) => {
+			const user = guard(request);
+			if (!user) {
+				return problem(401, "not_authenticated");
+			}
+			if (user.emailVerifiedAt) {
+				return problem(409, "email_already_verified");
+			}
+			const refusal = fake.nextCodeProblem;
+			fake.nextCodeProblem = undefined;
+			if (refusal) {
+				return problem(refusal === "too_many_requests" ? 429 : 502, refusal);
+			}
+			fake.codesSent += 1;
+			return new HttpResponse(null, { status: 204 });
+		}),
+		http.put(`${API}/users/me/email-verification`, async ({ request }) => {
+			const user = guard(request);
+			if (!user) {
+				return problem(401, "not_authenticated");
+			}
+			const body = (await request.json()) as Schemas["VerifyEmailRequest"];
+			if (!user.emailVerifiedAt && body.code !== VERIFICATION_CODE) {
+				return problem(422, "verification_code_invalid");
+			}
+			user.emailVerifiedAt ??= "2026-12-20T10:00:00Z";
+			return HttpResponse.json(user satisfies User);
 		}),
 		http.post(`${API}/sessions`, async ({ request }) => {
 			guard(request);

@@ -7,6 +7,7 @@ web_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root_dir="$(cd "$web_dir/.." && pwd)"
 
 export LAMSID_E2E_PORT="${LAMSID_E2E_PORT:-8280}"
+export LAMSID_E2E_MAILPIT_PORT="${LAMSID_E2E_MAILPIT_PORT:-8281}"
 export LAMSID_SUPER_ADMIN_EMAIL="root@e2e.localhost"
 LAMSID_SUPER_ADMIN_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("base64url"))')"
 export LAMSID_SUPER_ADMIN_PASSWORD

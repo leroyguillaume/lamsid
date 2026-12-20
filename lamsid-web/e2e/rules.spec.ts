@@ -3,6 +3,7 @@ import { Api, attempt, json, newCredentials, today } from "./support/api";
 import { toneWav } from "./support/audio";
 import { seedDarijaCourse } from "./support/course";
 import { env } from "./support/env";
+import { verificationCode } from "./support/mailbox";
 
 // The domain rules the journeys do not walk through, checked on the running stack.
 
@@ -33,6 +34,28 @@ test.describe("accounts", () => {
 		const me = await context.get("v1/users/me");
 		expect(me.status()).toBe(200);
 		expect(me.headers()["set-cookie"] ?? "").toMatch(/Max-Age=2592000/i);
+		await context.dispose();
+	});
+
+	test("an account reads nothing but itself until it enters the code emailed to it", async () => {
+		const account = newCredentials("unverified");
+		const context = await request.newContext({
+			baseURL: new URL("/api/", env.baseUrl).href,
+		});
+		expect((await context.post("v1/users", { data: account })).status()).toBe(
+			201,
+		);
+		const refused = await context.get("v1/courses");
+		expect(refused.status()).toBe(403);
+		expect((await refused.json()).code).toBe("email_not_verified");
+		expect((await context.get("v1/users/me")).status()).toBe(200);
+
+		const code = await verificationCode(account.email);
+		const verified = await context.put("v1/users/me/email-verification", {
+			data: { code },
+		});
+		expect(verified.status()).toBe(200);
+		expect((await context.get("v1/courses")).status()).toBe(200);
 		await context.dispose();
 	});
 

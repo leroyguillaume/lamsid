@@ -19,7 +19,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up
-         * @description Creates a `user` account and opens its session: the response sets the session cookie. `Location` is `/v1/users/me`.
+         * @description Creates a `user` account, emails it a verification code, and opens its session: the response sets the session cookie. The account can do nothing else than verify its email until it enters the code with `verifyEmail`. `Location` is `/v1/users/me`.
          */
         post: operations["createUser"];
         delete?: never;
@@ -37,7 +37,7 @@ export interface paths {
         };
         /**
          * Get the signed-in user
-         * @description Also how a client learns whether it holds a valid session.
+         * @description Also how a client learns whether it holds a valid session, and whether its email is verified.
          */
         get: operations["getCurrentUser"];
         put?: never;
@@ -83,6 +83,46 @@ export interface paths {
          * @description Ends the session the cookie names, if any, and clears the cookie. Answers `204` without a session too.
          */
         delete: operations["deleteCurrentSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/me/email-verification-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a new email verification code
+         * @description Emails the signed-in user a new code, valid 30 minutes for 5 attempts, which replaces the previous one. Sign-up sends the first. The code is never readable through the API: the response has no body.
+         */
+        post: operations["createEmailVerificationCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/users/me/email-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Verify the email
+         * @description Marks the signed-in user's email verified when `code` is the latest code sent to it, and returns the user. Once the email is verified, answers with the user whatever the code.
+         */
+        put: operations["verifyEmail"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -758,10 +798,7 @@ export interface components {
          *     }
          */
         CreateUserRequest: {
-            /**
-             * Format: email
-             * @description Compared and stored lower-cased.
-             */
+            /** @description Compared and stored lower-cased. */
             email: string;
             password: string;
         };
@@ -927,7 +964,7 @@ export interface components {
          *     never on `title` or `detail`.
          * @enum {string}
          */
-        ProblemCode: "malformed_request" | "not_authenticated" | "invalid_credentials" | "forbidden" | "not_found" | "email_taken" | "super_admin_locked" | "kind_not_allowed" | "element_in_use" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "internal_error" | "not_implemented";
+        ProblemCode: "malformed_request" | "not_authenticated" | "invalid_credentials" | "forbidden" | "email_not_verified" | "not_found" | "email_taken" | "email_already_verified" | "super_admin_locked" | "kind_not_allowed" | "element_in_use" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "verification_code_invalid" | "verification_code_expired" | "too_many_requests" | "internal_error" | "not_implemented" | "email_delivery_failed";
         /**
          * @description A choice is a `text`, or, in a `text_to_audio` question, the audio of an
          *     element of the same course, named by `elementId`.
@@ -1159,6 +1196,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             email: string;
+            /**
+             * Format: date-time
+             * @description When the user proved they read this email; null until then, and the
+             *     account can do nothing else than verify it.
+             */
+            emailVerifiedAt?: string | null;
             /** Format: uuid */
             id: string;
             role: components["schemas"]["Role"];
@@ -1175,6 +1218,15 @@ export interface components {
              * @description Items matching the filters, across all pages.
              */
             total: number;
+        };
+        /**
+         * @example {
+         *       "code": "042318"
+         *     }
+         */
+        VerifyEmailRequest: {
+            /** @description The 6 digits of the latest code sent to the email. */
+            code: string;
         };
         /** @description A verse of the Quran, in the Warsh reading, with its French translation. */
         VerseContent: {
@@ -1239,7 +1291,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `super_admin` role (`forbidden`). */
+            /** @description Requires the `super_admin` role (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1324,6 +1376,15 @@ export interface operations {
             };
             /** @description The body does not match the schema or breaks a rule (`validation_failed`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail server did not take the email (`email_delivery_failed`): no account was created. */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1481,6 +1542,137 @@ export interface operations {
             };
         };
     };
+    createEmailVerificationCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session cookie (`not_authenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The email is already verified (`email_already_verified`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A code was sent less than a minute ago (`too_many_requests`); `Retry-After` says how many seconds to wait. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The mail server did not take the email (`email_delivery_failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description The body is not JSON (`malformed_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie (`not_authenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not `application/json` (`unsupported_media_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not the code sent (`verification_code_invalid`); or no code is valid any more, expired or out of attempts, and a new one must be sent (`verification_code_expired`). A malformed code is `validation_failed`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     updateUserRole: {
         parameters: {
             query?: never;
@@ -1522,7 +1714,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `super_admin` role (`forbidden`). */
+            /** @description Requires the `super_admin` role (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1623,6 +1815,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description A parameter is out of range (`validation_failed`). */
             422: {
                 headers: {
@@ -1686,7 +1887,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1746,6 +1947,15 @@ export interface operations {
             };
             /** @description No valid session cookie (`not_authenticated`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1818,7 +2028,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1901,7 +2111,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1971,7 +2181,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2063,7 +2273,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2139,6 +2349,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such resource, or one the caller may not see (`not_found`). */
             404: {
                 headers: {
@@ -2201,7 +2420,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2275,7 +2494,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2354,7 +2573,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2442,7 +2661,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2534,7 +2753,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2610,6 +2829,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such resource, or one the caller may not see (`not_found`). */
             404: {
                 headers: {
@@ -2672,7 +2900,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2746,7 +2974,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2825,7 +3053,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2917,7 +3145,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3019,7 +3247,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3102,7 +3330,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3180,7 +3408,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3276,6 +3504,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description No such resource, or one the caller may not see (`not_found`). */
             404: {
                 headers: {
@@ -3344,7 +3581,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3442,7 +3679,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3525,7 +3762,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Requires the `admin` role or above (`forbidden`). */
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3576,6 +3813,15 @@ export interface operations {
             };
             /** @description No valid session cookie (`not_authenticated`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3644,6 +3890,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description A parameter is out of range (`validation_failed`). */
             422: {
                 headers: {
@@ -3686,6 +3941,15 @@ export interface operations {
             };
             /** @description No valid session cookie (`not_authenticated`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3744,6 +4008,15 @@ export interface operations {
             };
             /** @description No valid session cookie (`not_authenticated`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3811,6 +4084,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The body is not `application/json` (`unsupported_media_type`). */
             415: {
                 headers: {
@@ -3859,6 +4141,15 @@ export interface operations {
             };
             /** @description No valid session cookie (`not_authenticated`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The caller's email is not verified (`email_not_verified`). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

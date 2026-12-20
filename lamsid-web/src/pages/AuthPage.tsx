@@ -38,6 +38,9 @@ export function AuthPage({ mode }: AuthPageProps) {
 			if (cause.is("validation_failed")) {
 				return t("auth.invalid");
 			}
+			if (cause.is("email_delivery_failed")) {
+				return t("verifyEmail.notSent");
+			}
 		}
 		return t("errors.server");
 	};
