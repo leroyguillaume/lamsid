@@ -62,6 +62,9 @@ describe("quiz", () => {
 		).toBeDisabled();
 		await answer(user, "ا");
 		expect(screen.getByRole("status")).toHaveTextContent(fr.quiz.correct);
+		expect(
+			screen.getByRole("button", { name: fr.quiz.continue }),
+		).toHaveFocus();
 		await next(user);
 
 		expect(

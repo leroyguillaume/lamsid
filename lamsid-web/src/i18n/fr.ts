@@ -138,7 +138,7 @@ export const fr = {
 		validate: "Valider",
 		continue: "Continuer",
 		correct: "Bonne réponse",
-		wrong: "Pas tout à fait",
+		wrong: "Mauvaise réponse",
 		answer: "Réponse :",
 		empty: "Ce quiz n'a pas encore de questions.",
 	},

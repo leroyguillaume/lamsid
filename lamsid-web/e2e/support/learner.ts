@@ -55,7 +55,7 @@ export async function answerQuiz(
 		await choose(page, index < correct ? question.right : question.wrong);
 		await page.getByRole("button", { name: "Valider" }).click();
 		await expect(
-			page.getByText(index < correct ? "Bonne réponse" : "Pas tout à fait"),
+			page.getByText(index < correct ? "Bonne réponse" : "Mauvaise réponse"),
 		).toBeVisible();
 		await page.getByRole("button", { name: "Continuer" }).click();
 	}

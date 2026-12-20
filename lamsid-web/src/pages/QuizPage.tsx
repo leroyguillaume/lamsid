@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import type { Choice, LessonElement, Question, Section } from "@/api/types";
@@ -204,11 +204,17 @@ function Choices({ question, selected, revealed, onSelect }: ChoicesProps) {
 function Feedback({
 	question,
 	selected,
+	onContinue,
 }: {
 	question: Question;
 	selected: Choice;
+	onContinue: () => void;
 }) {
 	const { t } = useTranslation();
+	const continueButton = useRef<HTMLButtonElement>(null);
+	useEffect(() => {
+		continueButton.current?.focus();
+	}, []);
 	const correct = question.choices.find((c) => c.correct);
 	const answer =
 		question.kind === "text_to_audio"
@@ -216,25 +222,35 @@ function Feedback({
 					number: question.choices.indexOf(correct ?? selected) + 1,
 				})
 			: (correct?.text ?? "");
-	return selected.correct ? (
-		<p className="feedback__title">
-			<Icon name="check" size={24} />
-			{t("quiz.correct")}
-		</p>
-	) : (
-		<div>
-			<p className="feedback__title">
-				<Icon name="close" size={24} />
-				{t("quiz.wrong")}
-			</p>
-			<p className="feedback__answer">
-				{t("quiz.answer")}{" "}
-				{isArabic(answer) ? (
-					<ArabicText size="md">{answer}</ArabicText>
-				) : (
-					answer
+	const tone = selected.correct ? "correct" : "wrong";
+	return (
+		<div className="feedback-layer">
+			<div className={`feedback feedback--${tone}`} role="status">
+				<span className="feedback__mark">
+					<Icon name={selected.correct ? "check" : "close"} size={40} />
+				</span>
+				<p className="feedback__title">
+					{selected.correct ? t("quiz.correct") : t("quiz.wrong")}
+				</p>
+				{selected.correct ? null : (
+					<p className="feedback__answer">
+						{t("quiz.answer")}{" "}
+						{isArabic(answer) ? (
+							<ArabicText size="md">{answer}</ArabicText>
+						) : (
+							answer
+						)}
+					</p>
 				)}
-			</p>
+				<button
+					ref={continueButton}
+					type="button"
+					className="button button--primary button--block"
+					onClick={onContinue}
+				>
+					{t("quiz.continue")}
+				</button>
+			</div>
 		</div>
 	);
 }
@@ -389,32 +405,24 @@ function QuizRunner({
 					onSelect={setSelected}
 				/>
 			</main>
-			{revealed && selected ? (
-				<div
-					className={`flow__footer feedback ${selected.correct ? "feedback--correct" : "feedback--wrong"}`}
-					role="status"
+			<div className="flow__footer">
+				<button
+					type="button"
+					className="button button--primary button--block"
+					disabled={!selected || revealed}
+					onClick={() => setRevealed(true)}
 				>
-					<Feedback question={question} selected={selected} />
-					<button
-						type="button"
-						className="button button--primary button--block"
-						onClick={next}
-					>
-						{t("quiz.continue")}
-					</button>
-				</div>
-			) : (
-				<div className="flow__footer">
-					<button
-						type="button"
-						className="button button--primary button--block"
-						disabled={!selected}
-						onClick={() => setRevealed(true)}
-					>
-						{t("quiz.validate")}
-					</button>
-				</div>
-			)}
+					{t("quiz.validate")}
+				</button>
+			</div>
+			{revealed && selected ? (
+				<Feedback
+					key={question.id}
+					question={question}
+					selected={selected}
+					onContinue={next}
+				/>
+			) : null}
 		</div>
 	);
 }
