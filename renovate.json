@@ -59,9 +59,29 @@
         "repo: (?<depName>https://\\S+)\\s+revision: (?<currentDigest>[0-9a-f]{40})\\s+#\\s+(?<currentValue>\\S+)"
       ],
       "datasourceTemplate": "git-refs"
+    },
+    {
+      "description": "Runner images picked from a matrix, which the github-actions manager does not read, e.g. `runner: ubuntu-26.04` or `runner: ubuntu-26.04-arm` in build.yaml",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "runner: (?<depName>ubuntu)-(?<currentValue>\\d+\\.\\d+)(?:-arm)?\\s*\\n"
+      ],
+      "datasourceTemplate": "github-runners",
+      "versioningTemplate": "docker"
     }
   ],
   "packageRules": [
+    {
+      "description": "Every runner image moves together, whether it comes from a `runs-on` or from a matrix `runner:` key",
+      "matchDatasources": [
+        "github-runners"
+      ],
+      "groupName": "GitHub runners",
+      "commitMessagePrefix": "ci:"
+    },
     {
       "description": "Lowercase `<area>: bump <dependency> to <version>` subjects, as in the rest of the log",
       "matchPackageNames": [
