@@ -119,6 +119,9 @@ export const fr = {
 	},
 	quiz: {
 		quit: "Quitter le quiz",
+		saveFailed:
+			"Ton résultat n'a pas pu être enregistré. Tes réponses sont conservées.",
+		saveRetry: "Réessayer d'enregistrer",
 		context: "Quiz · {{course}}, section {{section}}",
 		prompt: {
 			audio_to_text: "Qu'entends-tu ?",

@@ -11,6 +11,7 @@ import type {
 	QuestionKind,
 	QuestionRequest,
 } from "@/api/types";
+import { newId } from "@/lib/uuid";
 
 /** What is wrong with a field, by the rule it breaks; the form words it. */
 export type FieldProblem =
@@ -288,7 +289,7 @@ export const CHOICES_MAX = 6;
 const CHOICE_TEXT_MAX = 1000;
 
 export function emptyChoice(): ChoiceDraft {
-	return { key: crypto.randomUUID(), text: "", elementId: "", correct: false };
+	return { key: newId(), text: "", elementId: "", correct: false };
 }
 
 export function questionDraft(question?: Question): QuestionDraft {
@@ -303,7 +304,7 @@ export function questionDraft(question?: Question): QuestionDraft {
 		kind: question.kind,
 		sourceElementId: question.source.id,
 		choices: question.choices.map((choice) => ({
-			key: crypto.randomUUID(),
+			key: newId(),
 			text: choice.text ?? "",
 			elementId: choice.elementId ?? "",
 			correct: choice.correct,
