@@ -7,7 +7,7 @@ RUN npm ci
 COPY . ./
 RUN npm run build
 
-FROM nginx:1.31.10-alpine3.24@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+FROM nginx:1.31.11-alpine3.24@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 # The base ships busybox, openssl and libxml2 revisions with HIGH CVEs that fail the Trivy image
 # scan; these upgrades pull in the fixed ones. Alpine keeps only the latest revision, so a stale pin
 # breaks the build: Renovate moves each one, and the repology repo must follow the base's Alpine release.
