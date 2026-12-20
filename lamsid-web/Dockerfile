@@ -1,6 +1,6 @@
 # The static web app served by nginx, which also proxies /api/ to the API.
 
-FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS builder
+FROM node:26.15.1-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS builder
 WORKDIR /usr/local/src/lamsid
 COPY package.json package-lock.json ./
 RUN npm ci
