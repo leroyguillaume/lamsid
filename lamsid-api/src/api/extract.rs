@@ -169,17 +169,27 @@ impl<F: JsonSchema> OperationInput for ListQuery<F> {
     }
 }
 
-/// The least role an operation requires.
+/// The least role an operation requires, and whether it requires a verified
+/// email.
 pub trait Access {
     const REQUIRED: Option<Role>;
+    const UNVERIFIED_EMAIL_ALLOWED: bool = false;
 }
 
-/// Any signed-in user.
+/// Any signed-in user, email verified or not: what an account needs to
+/// verify its email.
+pub struct AnyAccount;
+/// Any signed-in user with a verified email.
 pub struct AnyRole;
 /// An `admin` or the `super_admin`.
 pub struct AdminRole;
 /// The `super_admin` only.
 pub struct SuperAdminRole;
+
+impl Access for AnyAccount {
+    const REQUIRED: Option<Role> = None;
+    const UNVERIFIED_EMAIL_ALLOWED: bool = true;
+}
 
 impl Access for AnyRole {
     const REQUIRED: Option<Role> = None;
@@ -194,7 +204,7 @@ impl Access for SuperAdminRole {
 }
 
 /// The caller's session, read from the session cookie, with at least the
-/// role `A` requires.
+/// role `A` requires and, unless `A` allows otherwise, a verified email.
 pub struct Session<A: Access = AnyRole> {
     pub user_id: Uuid,
     pub role: Role,
@@ -237,6 +247,10 @@ impl<A: Access> Session<A> {
             tracing::debug!(user_id = %user.user_id, role = ?user.role, "role too low");
             return Err(AppError::new(ProblemCode::Forbidden));
         }
+        if !user.email_verified && !A::UNVERIFIED_EMAIL_ALLOWED {
+            tracing::debug!(user_id = %user.user_id, "email not verified");
+            return Err(AppError::new(ProblemCode::EmailNotVerified));
+        }
         Ok(Self::new(user.user_id, user.role))
     }
 }
@@ -260,23 +274,25 @@ impl<A: Access> OperationInput for Session<A> {
         ctx: &mut GenContext,
         _operation: &mut Operation,
     ) -> Vec<(Option<StatusCode>, Response)> {
+        const UNVERIFIED: &str = "The caller's email is not verified (`email_not_verified`).";
         let mut responses = vec![early(
             ctx,
             401,
             "No valid session cookie (`not_authenticated`).",
         )];
-        match A::REQUIRED {
-            Some(Role::Admin) => responses.push(early(
-                ctx,
-                403,
-                "Requires the `admin` role or above (`forbidden`).",
-            )),
-            Some(Role::SuperAdmin) => responses.push(early(
-                ctx,
-                403,
-                "Requires the `super_admin` role (`forbidden`).",
-            )),
-            Some(Role::User) | None => {}
+        let role = match A::REQUIRED {
+            Some(Role::Admin) => Some("Requires the `admin` role or above (`forbidden`)."),
+            Some(Role::SuperAdmin) => Some("Requires the `super_admin` role (`forbidden`)."),
+            Some(Role::User) | None => None,
+        };
+        let forbidden = match (role, A::UNVERIFIED_EMAIL_ALLOWED) {
+            (Some(role), false) => Some(format!("{role} {UNVERIFIED}")),
+            (Some(role), true) => Some(role.to_owned()),
+            (None, false) => Some(UNVERIFIED.to_owned()),
+            (None, true) => None,
+        };
+        if let Some(description) = forbidden {
+            responses.push(early(ctx, 403, &description));
         }
         responses
     }

@@ -8,6 +8,7 @@ const StoredUserSchema = z.object({
 	email: z.string(),
 	role: z.enum(["user", "admin", "super_admin"]),
 	createdAt: z.string(),
+	emailVerifiedAt: z.string().nullable(),
 });
 
 /**

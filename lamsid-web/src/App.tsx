@@ -9,7 +9,13 @@ import { LessonPage } from "@/pages/LessonPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { QuizPage } from "@/pages/QuizPage";
-import { GuestOnly, RequireRole, RequireSession } from "@/session/guards";
+import { VerifyEmailPage } from "@/pages/VerifyEmailPage";
+import {
+	GuestOnly,
+	RequireRole,
+	RequireSession,
+	RequireUnverifiedEmail,
+} from "@/session/guards";
 
 /** Every route of the app; the router and the session come from the caller. */
 export function App() {
@@ -18,6 +24,9 @@ export function App() {
 			<Route element={<GuestOnly />}>
 				<Route path="/sign-in" element={<AuthPage mode="signIn" />} />
 				<Route path="/sign-up" element={<AuthPage mode="signUp" />} />
+			</Route>
+			<Route element={<RequireUnverifiedEmail />}>
+				<Route path="/verify-email" element={<VerifyEmailPage />} />
 			</Route>
 			<Route element={<RequireSession />}>
 				<Route element={<AppShell />}>

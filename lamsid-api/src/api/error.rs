@@ -6,7 +6,7 @@ use aide::{
 use axum::{
     Json,
     extract::rejection::{JsonRejection, PathRejection, QueryRejection},
-    http::{StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::IntoResponse,
 };
 use schemars::JsonSchema;
@@ -22,16 +22,22 @@ pub enum ProblemCode {
     NotAuthenticated,
     InvalidCredentials,
     Forbidden,
+    EmailNotVerified,
     NotFound,
     EmailTaken,
+    EmailAlreadyVerified,
     SuperAdminLocked,
     KindNotAllowed,
     ElementInUse,
     PayloadTooLarge,
     UnsupportedMediaType,
     ValidationFailed,
+    VerificationCodeInvalid,
+    VerificationCodeExpired,
+    TooManyRequests,
     InternalError,
     NotImplemented,
+    EmailDeliveryFailed,
 }
 
 impl ProblemCode {
@@ -40,17 +46,22 @@ impl ProblemCode {
         match self {
             Self::MalformedRequest => StatusCode::BAD_REQUEST,
             Self::NotAuthenticated | Self::InvalidCredentials => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::EmailNotVerified => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::EmailTaken
+            | Self::EmailAlreadyVerified
             | Self::SuperAdminLocked
             | Self::KindNotAllowed
             | Self::ElementInUse => StatusCode::CONFLICT,
             Self::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Self::ValidationFailed => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::ValidationFailed
+            | Self::VerificationCodeInvalid
+            | Self::VerificationCodeExpired => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
             Self::NotImplemented => StatusCode::NOT_IMPLEMENTED,
+            Self::EmailDeliveryFailed => StatusCode::BAD_GATEWAY,
         }
     }
 }
@@ -96,6 +107,7 @@ pub struct AppError {
     code: ProblemCode,
     detail: Option<String>,
     errors: Vec<FieldError>,
+    retry_after_seconds: Option<u64>,
 }
 
 impl AppError {
@@ -105,7 +117,15 @@ impl AppError {
             code,
             detail: None,
             errors: Vec::new(),
+            retry_after_seconds: None,
         }
+    }
+
+    /// Sends `Retry-After`, the seconds to wait before trying again.
+    #[must_use]
+    pub fn with_retry_after(mut self, seconds: u64) -> Self {
+        self.retry_after_seconds = Some(seconds);
+        self
     }
 
     #[must_use]
@@ -123,13 +143,12 @@ impl AppError {
     #[must_use]
     pub fn invalid_field(field: impl Into<String>, code: &str) -> Self {
         Self {
-            code: ProblemCode::ValidationFailed,
-            detail: None,
             errors: vec![FieldError {
                 field: field.into(),
                 code: code.to_owned(),
                 message: None,
             }],
+            ..Self::new(ProblemCode::ValidationFailed)
         }
     }
 
@@ -192,12 +211,18 @@ impl IntoResponse for AppError {
             detail: self.detail,
             errors: self.errors,
         };
-        (
+        let mut response = (
             status,
             [(header::CONTENT_TYPE, PROBLEM_CONTENT_TYPE)],
             Json(problem),
         )
-            .into_response()
+            .into_response();
+        if let Some(seconds) = self.retry_after_seconds {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
     }
 }
 
@@ -247,9 +272,8 @@ impl From<ValidationErrors> for AppError {
         let mut fields = Vec::new();
         collect_field_errors(&errors, "", &mut fields);
         Self {
-            code: ProblemCode::ValidationFailed,
-            detail: None,
             errors: fields,
+            ..Self::new(ProblemCode::ValidationFailed)
         }
     }
 }

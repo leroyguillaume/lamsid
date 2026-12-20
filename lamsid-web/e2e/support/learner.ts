@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { Credentials } from "./api";
 import type { Pick, ScriptedQuestion } from "./course";
+import { verificationCode } from "./mailbox";
 
 /**
  * Makes every shuffle of the app an identity, so that questions and choices show
@@ -19,6 +20,13 @@ export async function signUp(page: Page, account: Credentials): Promise<void> {
 	await page.getByLabel("E-mail").fill(account.email);
 	await page.getByLabel("Mot de passe").fill(account.password);
 	await page.getByRole("button", { name: "Créer mon compte" }).click();
+	await expect(
+		page.getByRole("heading", { name: "Vérifie ton e-mail" }),
+	).toBeVisible();
+	await page
+		.getByLabel("Code reçu par e-mail")
+		.fill(await verificationCode(account.email));
+	await page.getByRole("button", { name: "Valider" }).click();
 	await expect(page.getByRole("heading", { name: "Cours" })).toBeVisible();
 }
 

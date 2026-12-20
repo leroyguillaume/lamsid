@@ -5,6 +5,7 @@ pub mod auth;
 pub mod content;
 pub mod courses;
 pub mod elements;
+pub mod email_verification;
 pub mod error;
 pub mod extract;
 pub mod gamification;
@@ -37,19 +38,24 @@ use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
-use crate::storage::AudioStore;
+use crate::{mail::Mailer, storage::AudioStore};
 
 /// Shared state handed to every handler.
 #[derive(Clone)]
 pub struct AppState {
     pool: PgPool,
     audio: AudioStore,
+    mailer: Mailer,
 }
 
 impl AppState {
     #[must_use]
-    pub fn new(pool: PgPool, audio: AudioStore) -> Self {
-        Self { pool, audio }
+    pub fn new(pool: PgPool, audio: AudioStore, mailer: Mailer) -> Self {
+        Self {
+            pool,
+            audio,
+            mailer,
+        }
     }
 }
 
@@ -64,8 +70,10 @@ pub const TAG_GAMIFICATION: &str = "Gamification";
 const TAGS: [(&str, &str); 7] = [
     (
         TAG_AUTHENTICATION,
-        "Sign up, sign in and out. The session is the `lamsid_session` cookie: `HttpOnly`, \
-         `SameSite=Lax`, valid 30 days from the last request that used it.",
+        "Sign up, verify the email, sign in and out. The session is the `lamsid_session` \
+         cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. \
+         Until its email is verified, an account can only read itself, verify its email and \
+         sign out: every other operation answers `403` `email_not_verified`.",
     ),
     (
         TAG_USERS,
@@ -116,6 +124,7 @@ pub fn app(state: AppState) -> Router {
 
     ApiRouter::new()
         .merge(auth::routes())
+        .merge(email_verification::routes())
         .merge(users::routes())
         .merge(courses::routes())
         .merge(sections::routes())

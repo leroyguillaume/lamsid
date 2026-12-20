@@ -5,6 +5,7 @@ use clap::Parser;
 use lamsid_api::{
     AppState,
     config::{Cli, Command, HealthcheckArgs, LogFormat, ServeArgs},
+    mail::Mailer,
     storage::{self, AudioStore},
 };
 use sqlx::postgres::PgPoolOptions;
@@ -27,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     match cli.command {
-        Command::Serve(args) => serve(args).await,
+        Command::Serve(args) => serve(*args).await,
         Command::Healthcheck(args) => healthcheck(&args).await,
     }
 }
@@ -57,8 +58,9 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
 
     storage::ensure_bucket(&args.storage).await?;
     let audio = AudioStore::s3(&args.storage)?;
+    let mailer = Mailer::smtp(&args.mail).await?;
 
-    let app = lamsid_api::app(AppState::new(pool.clone(), audio));
+    let app = lamsid_api::app(AppState::new(pool.clone(), audio, mailer));
     let listener = TcpListener::bind(args.bind_addr)
         .await
         .with_context(|| format!("failed to bind {}", args.bind_addr))?;

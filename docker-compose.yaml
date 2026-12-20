@@ -39,6 +39,13 @@ services:
       timeout: 5s
       retries: 10
 
+  # Catches every email the stack sends; its inbox is on port 8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    ports:
+      - 1025:1025
+      - 8025:8025
+
   api:
     build:
       context: .
@@ -46,6 +53,8 @@ services:
     environment:
       DATABASE_URL: postgres://lamsid:lamsid@postgres:5432/lamsid
       AWS_ENDPOINT_URL: http://seaweedfs:8333
+      SMTP_URL: smtp://mailpit:1025
+      MAIL_FROM: Lamsid <no-reply@lamsid.local>
       # A super admin for the local stack only; the shell or a .env file overrides it.
       LAMSID_SUPER_ADMIN_EMAIL: ${LAMSID_SUPER_ADMIN_EMAIL:-admin@lamsid.local}
       LAMSID_SUPER_ADMIN_PASSWORD: ${LAMSID_SUPER_ADMIN_PASSWORD:-lamsid-admin}
@@ -55,6 +64,8 @@ services:
       postgres:
         condition: service_healthy
       seaweedfs:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
 
   web:

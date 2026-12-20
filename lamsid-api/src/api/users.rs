@@ -56,6 +56,9 @@ pub struct UserResponse {
     pub email: String,
     pub role: Role,
     pub created_at: DateTime<Utc>,
+    /// When the user proved they read this email; null until then, and the
+    /// account can do nothing else than verify it.
+    pub email_verified_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema, Validate)]
@@ -107,7 +110,7 @@ pub fn routes() -> ApiRouter<AppState> {
         )
 }
 
-pub const USER_COLUMNS: &str = "id, email, role, created_at";
+pub const USER_COLUMNS: &str = "id, email, role, created_at, email_verified_at";
 
 /// # Errors
 ///

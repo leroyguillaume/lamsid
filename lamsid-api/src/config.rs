@@ -28,7 +28,7 @@ pub enum LogFormat {
 #[derive(Subcommand)]
 pub enum Command {
     /// Apply the database migrations and serve the HTTP API
-    Serve(ServeArgs),
+    Serve(Box<ServeArgs>),
     /// Probe the health endpoint of a server running on this host; exits
     /// non-zero when it does not answer 200
     Healthcheck(HealthcheckArgs),
@@ -53,6 +53,23 @@ pub struct ServeArgs {
 
     #[command(flatten)]
     pub super_admin: SuperAdminArgs,
+
+    #[command(flatten)]
+    pub mail: MailArgs,
+}
+
+/// The SMTP server that sends the email verification codes.
+#[derive(Args)]
+pub struct MailArgs {
+    /// SMTP server: `smtps://user:password@host:465` for TLS from the first
+    /// byte, `smtp://user:password@host:587?tls=required` for STARTTLS,
+    /// `smtp://host:1025` in plain text, for a local server only
+    #[arg(long, env = "SMTP_URL", hide_env_values = true)]
+    pub smtp_url: String,
+
+    /// Sender of the emails, such as `Lamsid <no-reply@example.org>`
+    #[arg(long, env = "MAIL_FROM")]
+    pub mail_from: String,
 }
 
 /// Where the audio files are stored: an S3 bucket, created on start-up if

@@ -7,9 +7,17 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use lamsid_api::{AppState, app, storage::AudioStore};
+use lamsid_api::{AppState, app, mail::Mailer, storage::AudioStore};
 use sqlx::PgPool;
 use tower::ServiceExt;
+
+fn router(pool: PgPool) -> Router {
+    app(AppState::new(
+        pool,
+        AudioStore::in_memory(),
+        Mailer::in_memory(),
+    ))
+}
 
 async fn get(router: Router, uri: &str) -> (StatusCode, Option<String>, Vec<u8>) {
     send(router, Request::get(uri).body(Body::empty()).unwrap()).await
@@ -28,18 +36,14 @@ async fn send(router: Router, request: Request<Body>) -> (StatusCode, Option<Str
 
 #[sqlx::test]
 async fn reports_healthy_with_a_reachable_database(pool: PgPool) {
-    let (status, _, body) = get(
-        app(AppState::new(pool, AudioStore::in_memory())),
-        "/healthz",
-    )
-    .await;
+    let (status, _, body) = get(router(pool), "/healthz").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, b"ok");
 }
 
 #[sqlx::test]
 async fn reports_unhealthy_once_the_database_is_gone(pool: PgPool) {
-    let router = app(AppState::new(pool.clone(), AudioStore::in_memory()));
+    let router = router(pool.clone());
     pool.close().await;
     let (status, _, _) = get(router, "/healthz").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -47,11 +51,7 @@ async fn reports_unhealthy_once_the_database_is_gone(pool: PgPool) {
 
 #[sqlx::test]
 async fn serves_the_openapi_document(pool: PgPool) {
-    let (status, content_type, body) = get(
-        app(AppState::new(pool, AudioStore::in_memory())),
-        "/openapi.json",
-    )
-    .await;
+    let (status, content_type, body) = get(router(pool), "/openapi.json").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(content_type.as_deref(), Some("application/json"));
     let document: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -61,19 +61,14 @@ async fn serves_the_openapi_document(pool: PgPool) {
 
 #[sqlx::test]
 async fn keeps_the_health_probe_out_of_the_openapi_document(pool: PgPool) {
-    let (_, _, body) = get(
-        app(AppState::new(pool, AudioStore::in_memory())),
-        "/openapi.json",
-    )
-    .await;
+    let (_, _, body) = get(router(pool), "/openapi.json").await;
     let document: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(document["paths"].get("/healthz").is_none());
 }
 
 #[sqlx::test]
 async fn renders_the_reference_with_scalar(pool: PgPool) {
-    let (status, content_type, body) =
-        get(app(AppState::new(pool, AudioStore::in_memory())), "/docs").await;
+    let (status, content_type, body) = get(router(pool), "/docs").await;
     assert_eq!(status, StatusCode::OK);
     assert!(content_type.unwrap().starts_with("text/html"));
     let page = String::from_utf8(body).unwrap();
@@ -82,11 +77,7 @@ async fn renders_the_reference_with_scalar(pool: PgPool) {
 }
 
 async fn openapi_document(pool: PgPool) -> serde_json::Value {
-    let (_, _, body) = get(
-        app(AppState::new(pool, AudioStore::in_memory())),
-        "/openapi.json",
-    )
-    .await;
+    let (_, _, body) = get(router(pool), "/openapi.json").await;
     serde_json::from_slice(&body).unwrap()
 }
 
@@ -97,6 +88,12 @@ const OPERATIONS: &[(&str, &str, Option<&str>)] = &[
     ("get", "/v1/users/me", Some("user")),
     ("post", "/v1/sessions", None),
     ("delete", "/v1/sessions/current", None),
+    (
+        "post",
+        "/v1/users/me/email-verification-codes",
+        Some("user"),
+    ),
+    ("put", "/v1/users/me/email-verification", Some("user")),
     ("get", "/v1/users", Some("super_admin")),
     ("put", "/v1/users/{userId}/role", Some("super_admin")),
     ("get", "/v1/courses", Some("user")),
@@ -210,11 +207,7 @@ async fn documents_the_session_cookie_and_the_problem_shape(pool: PgPool) {
 
 #[sqlx::test]
 async fn answers_a_problem_without_a_session(pool: PgPool) {
-    let (status, content_type, body) = get(
-        app(AppState::new(pool, AudioStore::in_memory())),
-        "/v1/courses",
-    )
-    .await;
+    let (status, content_type, body) = get(router(pool), "/v1/courses").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(content_type.as_deref(), Some("application/problem+json"));
     let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();
@@ -230,8 +223,7 @@ async fn answers_a_validation_problem_for_an_invalid_body(pool: PgPool) {
             r#"{"email": "not an email", "password": "short"}"#,
         ))
         .unwrap();
-    let (status, content_type, body) =
-        send(app(AppState::new(pool, AudioStore::in_memory())), request).await;
+    let (status, content_type, body) = send(router(pool), request).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(content_type.as_deref(), Some("application/problem+json"));
     let problem: serde_json::Value = serde_json::from_slice(&body).unwrap();

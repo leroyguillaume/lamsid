@@ -6,19 +6,23 @@ use axum::{Json, extract::State, http::HeaderMap, response::NoContent};
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use validator::Validate;
+use validator::{Validate, ValidationError};
 
 use sqlx::AssertSqlSafe;
 
 use super::{
     AppState, TAG_AUTHENTICATION,
+    email_verification::send_new_code,
     error::{AppError, ProblemCode, violated_constraint},
-    extract::{Session, ValidJson},
+    extract::{AnyAccount, Session, ValidJson},
     respond::{Created, OperationDocs, WithCookie},
     session::{cleared_cookie, close_session, open_session, session_cookie, session_token},
     users::{USER_COLUMNS, UserResponse, load_user},
 };
-use crate::accounts::{PasswordCheck, check_password, hash_password, normalize_email};
+use crate::{
+    accounts::{PasswordCheck, check_password, hash_password, normalize_email},
+    mail::is_deliverable,
+};
 
 /// Sign-up: the email is the login.
 #[derive(Debug, Deserialize, JsonSchema, Validate)]
@@ -29,10 +33,20 @@ use crate::accounts::{PasswordCheck, check_password, hash_password, normalize_em
 })))]
 pub struct CreateUserRequest {
     /// Compared and stored lower-cased.
-    #[validate(email, length(max = 254))]
+    #[validate(length(max = 254), custom(function = deliverable))]
     pub email: String,
     #[validate(length(min = 8, max = 128))]
     pub password: String,
+}
+
+/// An address the verification code can be sent to: SMTP's rules, not
+/// `validator`'s `email`, which disagree on edge cases.
+fn deliverable(email: &str) -> Result<(), ValidationError> {
+    if is_deliverable(email) {
+        Ok(())
+    } else {
+        Err(ValidationError::new("email"))
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema, Validate)]
@@ -61,11 +75,18 @@ pub fn routes() -> ApiRouter<AppState> {
                     .tag(TAG_AUTHENTICATION)
                     .summary("Sign up")
                     .description(
-                        "Creates a `user` account and opens its session: the response sets the \
-                         session cookie. `Location` is `/v1/users/me`.",
+                        "Creates a `user` account, emails it a verification code, and opens \
+                         its session: the response sets the session cookie. The account can do \
+                         nothing else than verify its email until it enters the code with \
+                         `verifyEmail`. `Location` is `/v1/users/me`.",
                     )
                     .sets_session_cookie(201, "the new session")
                     .problem(409, "The email is already registered (`email_taken`).")
+                    .problem(
+                        502,
+                        "The mail server did not take the email (`email_delivery_failed`): no \
+                         account was created.",
+                    )
             }),
         )
         .api_route(
@@ -74,7 +95,10 @@ pub fn routes() -> ApiRouter<AppState> {
                 op.id("getCurrentUser")
                     .tag(TAG_AUTHENTICATION)
                     .summary("Get the signed-in user")
-                    .description("Also how a client learns whether it holds a valid session.")
+                    .description(
+                        "Also how a client learns whether it holds a valid session, and \
+                         whether its email is verified.",
+                    )
             }),
         )
         .api_route(
@@ -129,6 +153,7 @@ async fn create_user(
         _ => AppError::from(error),
     })?;
     let (token, _) = open_session(&mut tx, user.id).await?;
+    send_new_code(&mut tx, &state.mailer, user.id, &email).await?;
     tx.commit().await?;
     tracing::info!(user_id = %user.id, "user signed up");
     Ok(WithCookie(
@@ -142,7 +167,7 @@ async fn create_user(
 
 async fn get_current_user(
     State(state): State<AppState>,
-    session: Session,
+    session: Session<AnyAccount>,
 ) -> Result<Json<UserResponse>, AppError> {
     let mut conn = state.pool.acquire().await?;
     Ok(Json(load_user(&mut conn, session.user_id).await?))

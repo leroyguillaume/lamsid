@@ -43,10 +43,10 @@ The setup works when the hooks pass on the whole repository:
 task lint
 ```
 
-Then start PostgreSQL and SeaweedFS:
+Then start PostgreSQL, SeaweedFS and Mailpit:
 
 ```sh
-docker compose up -d postgres seaweedfs
+docker compose up -d postgres seaweedfs mailpit
 ```
 
 Run the API:
@@ -59,8 +59,9 @@ Then, in a second terminal, run the web app as [its README](lamsid-web/README.md
 describes.
 
 [.cargo/config.toml](.cargo/config.toml) gives `cargo run` and `cargo test` the database URL, the
-S3 endpoint, a `super_admin` account and the listen address of this local stack; a variable set in
-your environment takes precedence.
+S3 endpoint, the SMTP server, a `super_admin` account and the listen address of this local stack; a
+variable set in your environment takes precedence. The verification codes of the accounts you sign
+up land in Mailpit, at <http://localhost:8025>.
 
 The `postgres_data` volume is tied to the PostgreSQL major version: after a major bump, recreate it
 with `docker compose down -v`.
@@ -68,8 +69,8 @@ with `docker compose down -v`.
 ## Running the tests
 
 The API tests need the Compose PostgreSQL running (`docker compose up -d postgres`): each
-integration test gets a fresh database, with the migrations applied, through `#[sqlx::test]`, and
-an in-memory audio store in place of S3.
+integration test gets a fresh database, with the migrations applied, through `#[sqlx::test]`, an
+in-memory audio store in place of S3, and an in-memory mailer in place of SMTP.
 
 ```sh
 task test
@@ -92,7 +93,8 @@ task test:e2e -- offline
 
 `task test:e2e` needs Docker: it builds the images, starts them as the Compose project
 `lamsid-e2e`, with no published port but the web app's (`127.0.0.1:8280`, `LAMSID_E2E_PORT` to move
-it) and storage that goes with the containers, and removes it once the tests end, so it runs beside
+it) and Mailpit's, where the tests read the verification codes (`127.0.0.1:8281`,
+`LAMSID_E2E_MAILPIT_PORT`), and storage that goes with the containers, and removes it once the tests end, so it runs beside
 the development stack. [lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml)
 holds those differences, and [lamsid-web/scripts/e2e.sh](lamsid-web/scripts/e2e.sh) draws a new
 super admin password for each run. A failed test keeps its trace in `lamsid-web/test-results/`:
@@ -107,8 +109,8 @@ super admin password for each run. A failed test keeps its trace in `lamsid-web/
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered
   from the logo and the service worker's routing rules.
 - **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized
-  as a phone, through the whole stack built from the sources: the authoring of a course by the
-  super admin, a learner's quizzes, unlocks, XP, streak and badges, a quiz taken offline and
+  as a phone, through the whole stack built from the sources: a sign-up verified with the code
+  emailed to it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and badges, a quiz taken offline and
   synced, a course going back to draft, a course deleted, and the promotion of an admin.
   `rules.spec.ts` checks the domain rules no journey walks through against the same API.
 

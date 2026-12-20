@@ -2,8 +2,8 @@
 
 ## Overview
 
-Lamsid is a Progressive Web App backed by a JSON API, a PostgreSQL database and S3-compatible
-object storage. The browser loads the static web app from nginx, which also forwards `/api/` to
+Lamsid is a Progressive Web App backed by a JSON API, a PostgreSQL database, S3-compatible
+object storage and an SMTP server. The browser loads the static web app from nginx, which also forwards `/api/` to
 the API; the API is the only component that talks to the database. The whole stack runs from
 [docker-compose.yaml](docker-compose.yaml); commands to build and run it are in the
 [README](README.md#getting-started).
@@ -19,12 +19,14 @@ flowchart LR
     end
     postgres[("PostgreSQL")]
     seaweedfs[("SeaweedFS<br/>S3")]
+    smtp["SMTP server<br/>(Mailpit in the stack)"]
 
     browser -->|"HTTP: /, /assets/, service worker"| nginx
     browser -->|"HTTP: /api/…"| nginx
     nginx -->|"HTTP: /… (prefix stripped)"| server
     server -->|"sqlx"| postgres
     server -->|"S3 over HTTP"| seaweedfs
+    server -->|"SMTP: verification codes"| smtp
 ```
 
 ## Components
@@ -48,7 +50,9 @@ lets in-flight requests finish, closes the database pool and exits.
 
 Before it listens, the server also creates the audio bucket if it does not exist, and, when the
 configuration names one, makes that account the `super_admin`: it creates it, or promotes it and
-resets its password, and whoever held the role before becomes an `admin`.
+resets its password and marks its email verified, and whoever held the role before becomes an
+`admin`. It tries the SMTP server too, and logs a warning when it does not answer: the stack starts
+without it, and only sign-ups and new codes fail until it is back.
 
 ### `lamsid-web`
 
@@ -66,7 +70,8 @@ Inside [lamsid-web/src/](lamsid-web/src/):
   generated from `openapi.json`, the API's OpenAPI document as the web app last read it. Every
   request and response type comes from there.
 - [session/](lamsid-web/src/session/) holds the signed-in user and the route guards: a signed-out
-  visitor is sent to `/sign-in`, `/admin` opens from the `admin` role up, and `/admin/users` for
+  visitor is sent to `/sign-in`, an account whose email is not verified to `/verify-email` and
+  nowhere else, `/admin` opens from the `admin` role up, and `/admin/users` for
   the `super_admin` alone. The last user is kept in `localStorage`, so the app opens offline on
   that account.
 - [learning/](lamsid-web/src/learning/) is the pure logic of the
@@ -105,6 +110,15 @@ failure to delete rather than failing the request, since an orphan object breaks
 stack's SeaweedFS runs without credentials, so the API sends unsigned requests unless it is given
 keys.
 
+### SMTP server
+
+Where the API hands the emails it sends, which are the verification codes of new accounts. The API
+speaks SMTP through `lettre` ([lamsid-api/src/mail.rs](lamsid-api/src/mail.rs)) to the server
+`SMTP_URL` names, with TLS verified against the system's roots unless the URL asks for plain text.
+In the stack, Mailpit is that server: it delivers nothing and shows every email in its inbox. The
+text of the emails, in French, lives in
+[lamsid-api/src/mail/fr.rs](lamsid-api/src/mail/fr.rs).
+
 ## API
 
 The routes live in [lamsid-api/src/api/](lamsid-api/src/api/), one module per resource, and the
@@ -131,6 +145,13 @@ progress, gamification), and the least role it requires as `x-required-role`.
   stores only its SHA-256 digest; passwords are stored as Argon2id hashes, rehashed at sign-in when
   the cost parameters change. An unknown email takes as long to refuse as a wrong password. Roles
   are ordered: `admin` can do what `user` can, `super_admin` what `admin` can.
+- **A verified email first.** Signing up emails a 6-digit code, valid 30 minutes for 5 attempts,
+  and opens the session at once; until `PUT /v1/users/me/email-verification` receives that code,
+  the account can read itself, ask for a new code (`POST
+  /v1/users/me/email-verification-codes`, at most one a minute, which replaces the previous one)
+  and sign out, and every other operation answers `403` `email_not_verified`. The database keeps
+  the SHA-256 digest of the user id and the code, never the code. When the mail server refuses the
+  code, the sign-up fails and creates nothing.
 - **One error shape.** Every failure is an RFC 9457 `application/problem+json` body whose `code`
   (`validation_failed`, `element_in_use`, …) is what clients branch on; a validation failure lists
   the offending fields by their path in the request.
@@ -147,6 +168,7 @@ PostgreSQL holds everything but the audio bytes, which belong in the S3 bucket u
 ```mermaid
 erDiagram
     users ||--o{ sessions : "signs in with"
+    users ||--o| email_verification_codes : "verifies its email with"
     users ||--o{ enrollments : "enrolls in"
     users ||--o{ user_badges : "earns"
     courses ||--o{ sections : "holds, in order"
@@ -193,6 +215,8 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   constraint trigger, since a question and its choices are written together;
 - positions are unique per parent, deferred so that a reorder rewrites them in one transaction;
 - there is one `super_admin`, and emails are stored lower-cased, unique;
+- a user has at most one verification code, and its `email_verified_at` stays null until the email
+  is verified;
 - an enrollment's `completed_at`, once set, never changes;
 - an attempt's `passed` is computed from its score, and the 50 XP of a first pass can be awarded
   once per user and section;
@@ -272,7 +296,15 @@ for a user, back to draft.
   `distroless/static`: no libc and no package to patch.
 - **French only, through i18n.** The interface has one language, yet no string is written in a
   component: the catalog's shape types every key (`i18next.d.ts`), so a second language is a second
-  catalog of the same shape.
+  catalog of the same shape. The emails are written by the API, which has no catalog of its own:
+  their words sit together in one French module, the counterpart of the web app's catalog.
+- **A code to type, not a link to follow.** A link in an email opens in the phone's browser, not
+  in the installed app, which would stay signed in and unverified; a code is typed where the user
+  already is, and the subject carries it, so the notification alone shows it. Six digits are
+  guessable only by luck: five attempts per code, and one new code a minute.
+- **The mailer is an SMTP client, configured by a URL.** Any provider speaks SMTP, so none is
+  wired in, and the stack swaps it for Mailpit. The integration tests use `lettre`'s in-memory
+  transport, from which they read the codes sent.
 - **The logo is the source of every icon.** The SVG is the logo's only file; the favicon and the
   PNG icons, maskable and Apple touch icons included, are rendered from it at build time, so no
   raster is committed and none can drift from it.
@@ -300,7 +332,10 @@ for a user, back to draft.
   [State and persistence](#state-and-persistence) lists, whatever code writes to it.
 - The server never computes a quiz score: it trusts the client's.
 - Only `lamsid-api` connects to PostgreSQL, and only its migrations change the schema.
-- No string shown to a user is written outside [lamsid-web/src/i18n/](lamsid-web/src/i18n/).
+- No string shown to a user is written outside [lamsid-web/src/i18n/](lamsid-web/src/i18n/), but
+  the emails, in [lamsid-api/src/mail/fr.rs](lamsid-api/src/mail/fr.rs).
+- Until its email is verified, an account reaches nothing but itself, its verification and
+  signing out.
 - The service worker never answers `/api/…` or `/healthz`.
 - An attempt is in the client's queue before it is sent, and leaves it only once the API has
   answered for it.
@@ -309,5 +344,5 @@ for a user, back to draft.
 ## Limitations
 
 - The interface exists in French only.
-- The server sends no email: there is no password reset and no email verification.
+- There is no password reset, and an account's email never changes.
 - The stack runs from Docker Compose only: there is no other deployment target.

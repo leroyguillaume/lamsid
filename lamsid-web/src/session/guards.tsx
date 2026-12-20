@@ -10,18 +10,22 @@ export interface SignInRedirect {
 	from?: string;
 }
 
-/** The signed-in part of the app; anyone else goes to the sign-in page. */
+/**
+ * The signed-in part of the app; anyone else goes to the sign-in page, and an
+ * account whose email is not verified to the verification page.
+ */
 export function RequireSession() {
 	const { state } = useSession();
 	const location = useLocation();
 	if (state.status === "loading") {
 		return <Loading />;
 	}
-	if (state.status === "signedOut") {
+	if (state.status === "signedOut" || !state.user.emailVerifiedAt) {
 		const redirect: SignInRedirect = {
 			from: `${location.pathname}${location.search}`,
 		};
-		return <Navigate to="/sign-in" replace state={redirect} />;
+		const to = state.status === "signedOut" ? "/sign-in" : "/verify-email";
+		return <Navigate to={to} replace state={redirect} />;
 	}
 	return (
 		<OfflineProvider>
@@ -39,6 +43,23 @@ export function GuestOnly() {
 		return <Loading />;
 	}
 	if (state.status === "signedIn") {
+		const from = (location.state as SignInRedirect | null)?.from;
+		return <Navigate to={from ?? "/"} replace />;
+	}
+	return <Outlet />;
+}
+
+/** The email verification page: for a signed-in account whose email is not verified yet. */
+export function RequireUnverifiedEmail() {
+	const { state } = useSession();
+	const location = useLocation();
+	if (state.status === "loading") {
+		return <Loading />;
+	}
+	if (state.status === "signedOut") {
+		return <Navigate to="/sign-in" replace />;
+	}
+	if (state.user.emailVerifiedAt) {
 		const from = (location.state as SignInRedirect | null)?.from;
 		return <Navigate to={from ?? "/"} replace />;
 	}

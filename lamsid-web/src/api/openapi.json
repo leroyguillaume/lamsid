@@ -97,7 +97,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `super_admin` role (`forbidden`).",
+						"description": "Requires the `super_admin` role (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -139,7 +139,7 @@
 					"Authentication"
 				],
 				"summary": "Sign up",
-				"description": "Creates a `user` account and opens its session: the response sets the session cookie. `Location` is `/v1/users/me`.",
+				"description": "Creates a `user` account, emails it a verification code, and opens its session: the response sets the session cookie. The account can do nothing else than verify its email until it enters the code with `verifyEmail`. `Location` is `/v1/users/me`.",
 				"operationId": "createUser",
 				"requestBody": {
 					"description": "Sign-up: the email is the login.",
@@ -221,6 +221,16 @@
 							}
 						}
 					},
+					"502": {
+						"description": "The mail server did not take the email (`email_delivery_failed`): no account was created.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"default": {
 						"description": "Any other failure, `internal_error` among them.",
 						"content": {
@@ -240,7 +250,7 @@
 					"Authentication"
 				],
 				"summary": "Get the signed-in user",
-				"description": "Also how a client learns whether it holds a valid session.",
+				"description": "Also how a client learns whether it holds a valid session, and whether its email is verified.",
 				"operationId": "getCurrentUser",
 				"responses": {
 					"200": {
@@ -416,6 +426,163 @@
 				}
 			}
 		},
+		"/v1/users/me/email-verification-codes": {
+			"post": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Send a new email verification code",
+				"description": "Emails the signed-in user a new code, valid 30 minutes for 5 attempts, which replaces the previous one. Sign-up sends the first. The code is never readable through the API: the response has no body.",
+				"operationId": "createEmailVerificationCode",
+				"responses": {
+					"204": {
+						"description": "no content"
+					},
+					"401": {
+						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The email is already verified (`email_already_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "A code was sent less than a minute ago (`too_many_requests`); `Retry-After` says how many seconds to wait.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "The mail server did not take the email (`email_delivery_failed`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				]
+			}
+		},
+		"/v1/users/me/email-verification": {
+			"put": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Verify the email",
+				"description": "Marks the signed-in user's email verified when `code` is the latest code sent to it, and returns the user. Once the email is verified, answers with the user whatever the code.",
+				"operationId": "verifyEmail",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VerifyEmailRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UserResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body is not JSON (`malformed_request`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "The body is not `application/json` (`unsupported_media_type`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "Not the code sent (`verification_code_invalid`); or no code is valid any more, expired or out of attempts, and a new one must be sent (`verification_code_expired`). A malformed code is `validation_failed`.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				]
+			}
+		},
 		"/v1/users/{userId}/role": {
 			"put": {
 				"tags": [
@@ -478,7 +645,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `super_admin` role (`forbidden`).",
+						"description": "Requires the `super_admin` role (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -640,6 +807,16 @@
 							}
 						}
 					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "A parameter is out of range (`validation_failed`).",
 						"content": {
@@ -726,7 +903,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -807,6 +984,16 @@
 					},
 					"401": {
 						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -904,7 +1091,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1005,7 +1192,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1099,7 +1286,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1229,7 +1416,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1328,6 +1515,16 @@
 							}
 						}
 					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"404": {
 						"description": "No such resource, or one the caller may not see (`not_found`).",
 						"content": {
@@ -1415,7 +1612,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1506,7 +1703,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1610,7 +1807,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1724,7 +1921,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1854,7 +2051,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -1952,6 +2149,16 @@
 							}
 						}
 					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"404": {
 						"description": "No such resource, or one the caller may not see (`not_found`).",
 						"content": {
@@ -2039,7 +2246,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2130,7 +2337,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2234,7 +2441,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2364,7 +2571,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2494,7 +2701,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2595,7 +2802,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2706,7 +2913,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -2836,6 +3043,16 @@
 							}
 						}
 					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"404": {
 						"description": "No such resource, or one the caller may not see (`not_found`).",
 						"content": {
@@ -2936,7 +3153,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -3066,7 +3283,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -3167,7 +3384,7 @@
 						}
 					},
 					"403": {
-						"description": "Requires the `admin` role or above (`forbidden`).",
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -3238,6 +3455,16 @@
 					},
 					"401": {
 						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -3342,6 +3569,16 @@
 							}
 						}
 					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "A parameter is out of range (`validation_failed`).",
 						"content": {
@@ -3403,6 +3640,16 @@
 					},
 					"401": {
 						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -3480,6 +3727,16 @@
 					},
 					"401": {
 						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -3566,6 +3823,16 @@
 							}
 						}
 					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
 					"415": {
 						"description": "The body is not `application/json` (`unsupported_media_type`).",
 						"content": {
@@ -3624,6 +3891,16 @@
 					},
 					"401": {
 						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -4241,7 +4518,6 @@
 					"email": {
 						"description": "Compared and stored lower-cased.",
 						"type": "string",
-						"format": "email",
 						"maxLength": 254
 					},
 					"password": {
@@ -4735,16 +5011,22 @@
 					"not_authenticated",
 					"invalid_credentials",
 					"forbidden",
+					"email_not_verified",
 					"not_found",
 					"email_taken",
+					"email_already_verified",
 					"super_admin_locked",
 					"kind_not_allowed",
 					"element_in_use",
 					"payload_too_large",
 					"unsupported_media_type",
 					"validation_failed",
+					"verification_code_invalid",
+					"verification_code_expired",
+					"too_many_requests",
 					"internal_error",
-					"not_implemented"
+					"not_implemented",
+					"email_delivery_failed"
 				]
 			},
 			"QuestionChoiceRequest": {
@@ -5425,6 +5707,14 @@
 					"email": {
 						"type": "string"
 					},
+					"emailVerifiedAt": {
+						"description": "When the user proved they read this email; null until then, and the\naccount can do nothing else than verify it.",
+						"type": [
+							"string",
+							"null"
+						],
+						"format": "date-time"
+					},
 					"id": {
 						"type": "string",
 						"format": "uuid"
@@ -5474,6 +5764,21 @@
 					"total"
 				]
 			},
+			"VerifyEmailRequest": {
+				"type": "object",
+				"properties": {
+					"code": {
+						"description": "The 6 digits of the latest code sent to the email.",
+						"type": "string"
+					}
+				},
+				"example": {
+					"code": "042318"
+				},
+				"required": [
+					"code"
+				]
+			},
 			"VerseContent": {
 				"description": "A verse of the Quran, in the Warsh reading, with its French translation.",
 				"type": "object",
@@ -5513,7 +5818,7 @@
 	"tags": [
 		{
 			"name": "Authentication",
-			"description": "Sign up, sign in and out. The session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it."
+			"description": "Sign up, verify the email, sign in and out. The session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. Until its email is verified, an account can only read itself, verify its email and sign out: every other operation answers `403` `email_not_verified`."
 		},
 		{
 			"name": "User management",
