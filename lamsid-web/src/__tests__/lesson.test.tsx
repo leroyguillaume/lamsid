@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fr } from "@/i18n/fr";
 import { alphabetCourse, darijaCourse, fatihaCourse } from "@/test/fixtures";
@@ -6,13 +6,13 @@ import { publish, renderApp, signedIn } from "@/test/render";
 import { fakeApi } from "@/test/server";
 
 describe("lesson", () => {
-	it("shows a letter in its four forms, right to left, with its audio", async () => {
+	it("shows a letter in its four forms, right to left", async () => {
 		const fake = fakeApi();
 		signedIn(fake);
 		const course = alphabetCourse();
 		publish(fake, course);
 		const lesson = course.sections[0]?.lessons[0];
-		const { user } = renderApp(`/lessons/${lesson?.id}`);
+		renderApp(`/lessons/${lesson?.id}`);
 
 		expect(
 			await screen.findByRole("heading", { level: 1, name: "Alif" }),
@@ -29,8 +29,22 @@ describe("lesson", () => {
 		const glyph = within(items[0] as HTMLElement).getByText("ا");
 		expect(glyph).toHaveAttribute("lang", "ar");
 		expect(glyph).toHaveAttribute("dir", "rtl");
+	});
 
-		await user.click(screen.getByRole("button", { name: fr.common.listen }));
+	it("plays the letter's audio once its source is known", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		publish(fake, course);
+		const lesson = course.sections[0]?.lessons[0];
+		const { user } = renderApp(`/lessons/${lesson?.id}`);
+		const listen = await screen.findByRole("button", {
+			name: fr.common.listen,
+		});
+		await waitFor(() => expect(listen).toBeEnabled());
+
+		await user.click(listen);
+
 		expect(
 			await screen.findByRole("button", { name: fr.common.pause }),
 		).toBeInTheDocument();
