@@ -4,6 +4,7 @@
 pub mod accounts;
 pub mod api;
 pub mod config;
+pub mod mail;
 pub mod storage;
 
 pub use api::{AppState, app};

@@ -89,6 +89,32 @@ pub fn new_session_token() -> anyhow::Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// A 6-digit email verification code, uniform over `000000`–`999999`, from
+/// the OS random generator.
+///
+/// # Errors
+///
+/// Fails when the OS random generator fails.
+pub fn new_verification_code() -> anyhow::Result<String> {
+    // The largest multiple of 10^6 that fits a u32: drawing below it keeps
+    // every code equally likely.
+    const BOUND: u32 = u32::MAX / 1_000_000 * 1_000_000;
+    loop {
+        let draw = getrandom::u32().map_err(|error| anyhow::anyhow!("no randomness: {error}"))?;
+        if draw < BOUND {
+            return Ok(format!("{:06}", draw % 1_000_000));
+        }
+    }
+}
+
+/// The SHA-256 digest of a user's verification code, the only form the
+/// database stores; the user id keeps one code's digest from matching
+/// another user's.
+#[must_use]
+pub fn verification_code_digest(user_id: uuid::Uuid, code: &str) -> Vec<u8> {
+    token_digest(&format!("{user_id}:{code}"))
+}
+
 /// The SHA-256 digest of a token, the only form the database stores.
 #[must_use]
 pub fn token_digest(token: &str) -> Vec<u8> {
@@ -101,9 +127,9 @@ pub fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
 }
 
-/// Makes `email` the `super_admin`, with `password`: creates the account, or
-/// promotes the existing one and resets its password. Whoever held the role
-/// before becomes an `admin`.
+/// Makes `email` the `super_admin`, with `password` and its email verified:
+/// creates the account, or promotes the existing one and resets its password.
+/// Whoever held the role before becomes an `admin`.
 ///
 /// # Errors
 ///
@@ -124,9 +150,11 @@ pub async fn upsert_super_admin(pool: &PgPool, email: &str, password: &str) -> a
             .await?
             .rows_affected();
     let user_id: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'super_admin') \
+        "INSERT INTO users (email, password_hash, role, email_verified_at) \
+         VALUES ($1, $2, 'super_admin', now()) \
          ON CONFLICT (email) DO UPDATE \
-         SET role = 'super_admin', password_hash = excluded.password_hash \
+         SET role = 'super_admin', password_hash = excluded.password_hash, \
+             email_verified_at = coalesce(users.email_verified_at, now()) \
          RETURNING id",
     )
     .bind(&email)
@@ -184,6 +212,27 @@ mod tests {
         assert_eq!(URL_SAFE_NO_PAD.decode(&token).unwrap().len(), 32);
         assert_ne!(token, new_session_token().unwrap());
         assert_eq!(token_digest(&token).len(), 32);
+    }
+
+    #[test]
+    fn draws_six_digit_codes() {
+        let codes: Vec<String> = (0..50).map(|_| new_verification_code().unwrap()).collect();
+        assert!(
+            codes
+                .iter()
+                .all(|code| code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()))
+        );
+        assert!(codes.iter().any(|code| *code != codes[0]));
+    }
+
+    #[test]
+    fn digests_a_code_per_user() {
+        let (first, second) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        assert_eq!(verification_code_digest(first, "123456").len(), 32);
+        assert_ne!(
+            verification_code_digest(first, "123456"),
+            verification_code_digest(second, "123456")
+        );
     }
 
     #[test]

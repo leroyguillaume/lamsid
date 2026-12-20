@@ -1,5 +1,5 @@
-//! Drives the router in memory, with the audio store in memory too, as a
-//! signed-in user, an admin or the super admin.
+//! Drives the router in memory, with the audio store and the mailer in
+//! memory too, as a signed-in user, an admin or the super admin.
 
 use axum::{
     Router,
@@ -13,6 +13,7 @@ use lamsid_api::{
     AppState,
     accounts::{new_session_token, upsert_super_admin},
     app,
+    mail::Mailer,
     storage::AudioStore,
 };
 use serde_json::{Value, json};
@@ -31,6 +32,7 @@ pub struct TestApp {
     pub router: Router,
     pub pool: PgPool,
     pub audio: AudioStore,
+    pub mailer: Mailer,
 }
 
 pub struct Reply {
@@ -81,12 +83,52 @@ impl Reply {
 
 impl TestApp {
     pub fn new(pool: PgPool) -> Self {
+        Self::with_mailer(pool, Mailer::in_memory())
+    }
+
+    pub fn with_mailer(pool: PgPool, mailer: Mailer) -> Self {
         let audio = AudioStore::in_memory();
         Self {
-            router: app(AppState::new(pool.clone(), audio.clone())),
+            router: app(AppState::new(pool.clone(), audio.clone(), mailer.clone())),
             pool,
             audio,
+            mailer,
         }
+    }
+
+    /// The emails sent to `email`, oldest first, as raw messages.
+    pub async fn emails_to(&self, email: &str) -> Vec<String> {
+        self.mailer
+            .sent()
+            .await
+            .into_iter()
+            .filter(|(envelope, _)| envelope.to().iter().any(|to| to.to_string() == email))
+            .map(|(_, raw)| raw)
+            .collect()
+    }
+
+    /// The latest verification code sent to `email`, read from the subject.
+    pub async fn last_code(&self, email: &str) -> String {
+        let emails = self.emails_to(email).await;
+        let raw = emails.last().expect("an email was sent");
+        let subject = raw
+            .lines()
+            .find_map(|line| line.strip_prefix("Subject: "))
+            .expect("a subject");
+        subject.split(' ').next().unwrap().to_owned()
+    }
+
+    /// Signs up a `user` and leaves its email unverified.
+    pub async fn unverified_user(&self, email: &str) -> Client<'_> {
+        let reply = self
+            .anonymous()
+            .post(
+                "/v1/users",
+                json!({ "email": email, "password": *PASSWORD }),
+            )
+            .await;
+        reply.expect(StatusCode::CREATED);
+        self.with_cookie(&reply.session_cookie().unwrap())
     }
 
     pub async fn send(&self, request: Request<Body>) -> Reply {
@@ -115,17 +157,15 @@ impl TestApp {
         }
     }
 
-    /// Signs up a `user`.
+    /// Signs up a `user` and verifies its email with the code sent to it.
     pub async fn user(&self, email: &str) -> Client<'_> {
-        let reply = self
-            .anonymous()
-            .post(
-                "/v1/users",
-                json!({ "email": email, "password": *PASSWORD }),
-            )
-            .await;
-        reply.expect(StatusCode::CREATED);
-        self.with_cookie(&reply.session_cookie().unwrap())
+        let client = self.unverified_user(email).await;
+        let code = self.last_code(&email.to_lowercase()).await;
+        client
+            .put("/v1/users/me/email-verification", json!({ "code": code }))
+            .await
+            .expect(StatusCode::OK);
+        client
     }
 
     /// Signs up a user and makes them an `admin`.

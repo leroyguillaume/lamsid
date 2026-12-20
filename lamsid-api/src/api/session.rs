@@ -22,6 +22,7 @@ const SESSION_MAX_AGE_SECONDS: i64 = SESSION_DAYS * 24 * 60 * 60;
 pub struct CurrentUser {
     pub user_id: Uuid,
     pub role: Role,
+    pub email_verified: bool,
 }
 
 /// Opens a session for `user_id`; returns its token and when it expires.
@@ -106,10 +107,10 @@ pub async fn resolve(State(state): State<AppState>, mut request: Request, next: 
     let Some(token) = session_token(request.headers()).map(str::to_owned) else {
         return next.run(request).await;
     };
-    let session: Option<(Uuid, Role)> = match sqlx::query_as(
+    let session: Option<(Uuid, Role, bool)> = match sqlx::query_as(
         "UPDATE sessions SET expires_at = now() + make_interval(days => $2) \
          FROM users WHERE token_hash = $1 AND expires_at > now() AND users.id = user_id \
-         RETURNING users.id, users.role",
+         RETURNING users.id, users.role, users.email_verified_at IS NOT NULL",
     )
     .bind(token_digest(&token))
     .bind(i32::try_from(SESSION_DAYS).unwrap_or(i32::MAX))
@@ -119,14 +120,16 @@ pub async fn resolve(State(state): State<AppState>, mut request: Request, next: 
         Ok(session) => session,
         Err(error) => return AppError::from(error).into_response(),
     };
-    let Some((user_id, role)) = session else {
+    let Some((user_id, role, email_verified)) = session else {
         tracing::debug!("unknown or expired session cookie");
         return next.run(request).await;
     };
-    tracing::debug!(%user_id, ?role, "session resolved");
-    request
-        .extensions_mut()
-        .insert(CurrentUser { user_id, role });
+    tracing::debug!(%user_id, ?role, email_verified, "session resolved");
+    request.extensions_mut().insert(CurrentUser {
+        user_id,
+        role,
+        email_verified,
+    });
     let mut response = next.run(request).await;
     if !response.headers().contains_key(header::SET_COOKIE) {
         response
