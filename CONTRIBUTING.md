@@ -196,6 +196,10 @@ A version that no manager of [renovate.json](renovate.json) knows about takes a
 [web Dockerfile](lamsid-web/Dockerfile); check that a dry run lists it under
 `packageFiles with updates`.
 
+The runner of a job matrix is a `runner: ubuntu-<version>` key in a workflow, which the `github-actions`
+manager does not read: a dedicated manager of [renovate.json](renovate.json) follows it and groups it
+with the `runs-on` updates, so write it as a literal `runner:` value, never composed.
+
 The `overrides` of the [web package](lamsid-web/package.json) lift a transitive dependency out of a
 vulnerable range its parent still requires: `workbox-build`, which builds the service worker, asks
 for `glob` 11, whose versions and their `minimatch` carry known advisories. Drop an override once

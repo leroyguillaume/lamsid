@@ -49,9 +49,9 @@ jobs:
             file: lamsid-web/Dockerfile
         platform:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.platform.runner }}
     steps:
       - name: check out the repository
