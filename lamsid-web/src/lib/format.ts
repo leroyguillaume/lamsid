@@ -17,3 +17,9 @@ const ARABIC = /\p{Script=Arabic}/u;
 export function isArabic(text: string): boolean {
 	return ARABIC.test(text);
 }
+
+/** A duration in seconds as a clock reads it: `0:07`, `2:41`. */
+export function formatDuration(seconds: number): string {
+	const whole = Number.isFinite(seconds) ? Math.round(seconds) : 0;
+	return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}

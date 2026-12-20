@@ -1,0 +1,22 @@
+# Layered over the root docker-compose.yaml for the end-to-end tests: a stack
+# of its own, with fresh storage, reachable through the web app's port alone,
+# so that it runs beside a development stack.
+services:
+  postgres:
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql
+
+  seaweedfs:
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /data
+
+  api:
+    ports: !reset []
+
+  web:
+    ports: !override
+      - 127.0.0.1:${LAMSID_E2E_PORT:-8280}:8080

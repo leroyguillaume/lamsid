@@ -66,8 +66,9 @@ Inside [lamsid-web/src/](lamsid-web/src/):
   generated from `openapi.json`, the API's OpenAPI document as the web app last read it. Every
   request and response type comes from there.
 - [session/](lamsid-web/src/session/) holds the signed-in user and the route guards: a signed-out
-  visitor is sent to `/sign-in`, and `/admin` opens from the `admin` role up. The last user is kept
-  in `localStorage`, so the app opens offline on that account.
+  visitor is sent to `/sign-in`, `/admin` opens from the `admin` role up, and `/admin/users` for
+  the `super_admin` alone. The last user is kept in `localStorage`, so the app opens offline on
+  that account.
 - [learning/](lamsid-web/src/learning/) is the pure logic of the
   [learning rules](#learning-rules) as the device applies them: unlocking, shuffling, scoring, and
   the XP, streak and badges pending attempts earn.
@@ -75,6 +76,14 @@ Inside [lamsid-web/src/](lamsid-web/src/):
   audios, the queue of attempts, and the last API answers, which the pages fall back on offline.
 - [data/](lamsid-web/src/data/) is what the pages read: the API first, then the downloaded
   package or the last answer when the network is out.
+- [admin/](lamsid-web/src/admin/) is the authoring side's logic: the write operations of the
+  contract, the forms' drafts and their checks against the contract's limits, the choice editor,
+  the French wording of every problem `code`, and the microphone recorder (`MediaRecorder`). A
+  recording is heard before it is sent; a picked file is sent as soon as it passes the checks, then
+  plays from the element's player like any stored audio, so a file from the page never becomes the
+  `src` of an `<audio>`, which code scanning reports as DOM text reinterpreted as HTML. The
+  admin screens, in [pages/admin/](lamsid-web/src/pages/admin/), call the API directly and keep
+  nothing on the device.
 - [pages/](lamsid-web/src/pages/) and [components/](lamsid-web/src/components/) are the screens,
   laid out from [styles/tokens.css](lamsid-web/src/styles/tokens.css). The Nunito, Amiri and Amiri
   Quran fonts are bundled from `@fontsource` packages, so Arabic text renders with its harakat

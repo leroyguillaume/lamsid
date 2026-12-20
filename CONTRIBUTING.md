@@ -75,8 +75,8 @@ an in-memory audio store in place of S3.
 task test
 ```
 
-`task test:api` and `task test:web` run one suite each, and pass what follows `--` to the test
-runner:
+`task test:api`, `task test:web` and `task test:e2e` run one suite each, and pass what follows `--`
+to the test runner:
 
 ```sh
 task test:api -- --test api serves_the_openapi_document
@@ -86,6 +86,18 @@ task test:api -- --test api serves_the_openapi_document
 task test:web -- quiz
 ```
 
+```sh
+task test:e2e -- offline
+```
+
+`task test:e2e` needs Docker: it builds the images, starts them as the Compose project
+`lamsid-e2e`, with no published port but the web app's (`127.0.0.1:8280`, `LAMSID_E2E_PORT` to move
+it) and storage that goes with the containers, and removes it once the tests end, so it runs beside
+the development stack. [lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml)
+holds those differences, and [lamsid-web/scripts/e2e.sh](lamsid-web/scripts/e2e.sh) draws a new
+super admin password for each run. A failed test keeps its trace in `lamsid-web/test-results/`:
+`npx playwright show-trace` opens it.
+
 - **API integration tests** in [lamsid-api/tests/](lamsid-api/tests/) drive the HTTP router
   against PostgreSQL: [api.rs](lamsid-api/tests/api.rs) by resource, as a user, an admin or the
   super admin, and [schema.rs](lamsid-api/tests/schema.rs) the rules the schema enforces on its
@@ -94,6 +106,11 @@ task test:web -- quiz
   [lamsid-web/src/\_\_tests\_\_/](lamsid-web/src/__tests__/) and run in jsdom;
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered
   from the logo and the service worker's routing rules.
+- **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized
+  as a phone, through the whole stack built from the sources: the authoring of a course by the
+  super admin, a learner's quizzes, unlocks, XP, streak and badges, a quiz taken offline and
+  synced, a course going back to draft, and the promotion of an admin. `rules.spec.ts` checks the
+  domain rules no journey walks through against the same API.
 
 A new behaviour comes with tests, and a fix with a test that fails without it.
 
@@ -103,7 +120,8 @@ A new behaviour comes with tests, and a fix with a test that fails without it.
 task coverage
 ```
 
-It needs the same PostgreSQL as `task test`. `task coverage:api` and `task coverage:web` measure one
+It needs the same PostgreSQL as `task test`, and leaves the end-to-end tests out: they exercise the
+images, where nothing counts lines. `task coverage:api` and `task coverage:web` measure one
 side each, and `task coverage:summary` prints the figures of the last run again. The HTML reports
 land in `target/llvm-cov/html/` and `lamsid-web/coverage/`.
 
@@ -124,8 +142,13 @@ document. The generator, with the TypeScript 5 it needs, is installed in
 [lamsid-web/tools/openapi/](lamsid-web/tools/openapi/) on its first run. Commit both files.
 
 The web tests answer through [MSW](https://mswjs.io/), with an in-memory API typed from the same
-schema, [lamsid-web/src/test/fakeApi.ts](lamsid-web/src/test/fakeApi.ts): a contract change that
-breaks it fails `tsc`.
+schema: [lamsid-web/src/test/fakeApi.ts](lamsid-web/src/test/fakeApi.ts) for the learner's routes,
+[lamsid-web/src/test/fakeAuthoring.ts](lamsid-web/src/test/fakeAuthoring.ts) for the admin's. A
+contract change that breaks them fails `tsc`. The tests run with Node's `Blob`, `File`,
+`FormData` and `Request` in place of jsdom's
+([lamsid-web/vitest.node-globals.ts](lamsid-web/vitest.node-globals.ts)), so that an uploaded
+audio reaches the fake API whole; [lamsid-web/src/test/media.ts](lamsid-web/src/test/media.ts)
+stands in for the microphone and `MediaRecorder`, which jsdom lacks.
 
 ## Pre-commit hooks
 
@@ -156,7 +179,7 @@ repository, change its configuration in the same pull request and say why. CI ru
 
 | Workflow | Purpose | Reproduce locally |
 | --- | --- | --- |
-| [quality](.github/workflows/quality.yaml) | the hooks and the tests | `task lint`, then `task test` |
+| [quality](.github/workflows/quality.yaml) | the hooks and the tests, end-to-end included; a failed end-to-end run uploads the Playwright report and traces | `task lint`, then `task test` |
 | [coverage](.github/workflows/coverage.yaml) | reports test coverage | `task coverage` |
 | [build](.github/workflows/build.yaml) | builds and scans both images on amd64 and arm64, on pull requests that touch their inputs; pushes nothing | `docker build --file lamsid-api/Dockerfile --tag lamsid-api .`, then `trivy image lamsid-api`; `docker build --tag lamsid-web lamsid-web`, then `trivy image lamsid-web` |
 | [security](.github/workflows/security.yaml) | scans the lockfiles and the tree for vulnerabilities and secrets, daily as well, so a new CVE fails it with no change of yours | `trivy fs --scanners vuln,secret .` |

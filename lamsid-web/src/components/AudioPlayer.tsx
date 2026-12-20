@@ -3,36 +3,47 @@ import { useTranslation } from "react-i18next";
 import { apiUrl } from "@/api/client";
 import type { Audio } from "@/api/types";
 import { Icon } from "@/components/Icon";
+import { formatDuration } from "@/lib/format";
 import { logger } from "@/lib/logger";
 import { getAudioBlob } from "@/offline/packages";
 
-/** The audio's downloaded copy when the device has one, the API's otherwise. */
-function useAudioSource(audioId: string): string | undefined {
-	const [source, setSource] = useState<string>();
+/** The audio's downloaded copy when the device has one, its API URL otherwise. */
+function useStoredAudio(
+	audioId: string | undefined,
+): Blob | string | undefined {
+	const [stored, setStored] = useState<Blob | string>();
 	useEffect(() => {
-		let objectUrl: string | undefined;
+		if (audioId === undefined) {
+			return;
+		}
 		let cancelled = false;
 		getAudioBlob(audioId)
 			.catch(() => undefined)
 			.then((blob) => {
-				if (cancelled) {
-					return;
-				}
-				if (blob) {
-					objectUrl = URL.createObjectURL(blob);
-					setSource(objectUrl);
-				} else {
-					setSource(apiUrl(`/v1/audios/${audioId}`));
+				if (!cancelled) {
+					setStored(blob ?? apiUrl(`/v1/audios/${audioId}`));
 				}
 			});
 		return () => {
 			cancelled = true;
-			if (objectUrl) {
-				URL.revokeObjectURL(objectUrl);
-			}
 		};
 	}, [audioId]);
-	return source;
+	return stored;
+}
+
+/** An object URL for the blob, revoked once the blob changes or the player goes. */
+function useObjectUrl(blob: Blob | undefined): string | undefined {
+	const [url, setUrl] = useState<string>();
+	useEffect(() => {
+		if (!blob) {
+			setUrl(undefined);
+			return;
+		}
+		const next = URL.createObjectURL(blob);
+		setUrl(next);
+		return () => URL.revokeObjectURL(next);
+	}, [blob]);
+	return url;
 }
 
 /** One audio plays at a time: starting one pauses the other. */
@@ -42,25 +53,28 @@ const WAVE = [
 	6, 10, 16, 22, 14, 26, 18, 10, 20, 28, 16, 12, 22, 18, 8, 14, 24, 16, 10, 6,
 ];
 
-function formatTime(seconds: number): string {
-	const whole = Number.isFinite(seconds) ? Math.round(seconds) : 0;
-	return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
-interface AudioPlayerProps {
-	audio: Audio;
+type AudioPlayerProps = {
 	/** `bar`: button, wave and time; `button`: the button alone; `hero`: a large button. */
 	variant?: "bar" | "button" | "hero";
 	label?: string;
-}
+} & (
+	| { audio: Audio; blob?: never }
+	/** A file not sent yet, such as a recording to listen to before it is uploaded. */
+	| { blob: Blob; audio?: never }
+);
 
 export function AudioPlayer({
 	audio,
+	blob,
 	variant = "bar",
 	label,
 }: AudioPlayerProps) {
 	const { t } = useTranslation();
-	const source = useAudioSource(audio.id);
+	const stored = useStoredAudio(audio?.id);
+	const objectUrl = useObjectUrl(
+		blob ?? (stored instanceof Blob ? stored : undefined),
+	);
+	const source = typeof stored === "string" ? stored : objectUrl;
 	const element = useRef<HTMLAudioElement>(null);
 	const [isPlaying, setPlaying] = useState(false);
 	const [progress, setProgress] = useState(0);
@@ -88,7 +102,7 @@ export function AudioPlayer({
 		playing = current;
 		current.play()?.catch((error: unknown) => {
 			logger.warn("audio.play_failed", {
-				audioId: audio.id,
+				audioId: audio?.id,
 				reason: String(error),
 			});
 			setPlaying(false);
@@ -148,7 +162,7 @@ export function AudioPlayer({
 							/>
 						))}
 					</div>
-					<span className="audio-bar__time">{formatTime(duration)}</span>
+					<span className="audio-bar__time">{formatDuration(duration)}</span>
 				</div>
 			) : (
 				button

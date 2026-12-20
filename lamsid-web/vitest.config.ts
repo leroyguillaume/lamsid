@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
 	resolve: {
@@ -10,7 +10,8 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "jsdom",
-		setupFiles: ["./src/test-setup.ts"],
+		exclude: [...configDefaults.exclude, "e2e/**"],
+		setupFiles: ["./vitest.node-globals.ts", "./src/test-setup.ts"],
 		env: { VITE_LOG_LEVEL: "silent" },
 		coverage: {
 			provider: "v8",

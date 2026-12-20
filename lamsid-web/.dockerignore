@@ -1,6 +1,8 @@
 node_modules/
 dist/
 coverage/
+playwright-report/
+test-results/
 *.md
 *.log
 # Vite bakes the VITE_* variables of an .env file into the bundle.
