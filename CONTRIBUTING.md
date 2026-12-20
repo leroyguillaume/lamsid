@@ -196,6 +196,11 @@ A version that no manager of [renovate.json](renovate.json) knows about takes a
 [web Dockerfile](lamsid-web/Dockerfile); check that a dry run lists it under
 `packageFiles with updates`.
 
+The `overrides` of the [web package](lamsid-web/package.json) lift a transitive dependency out of a
+vulnerable range its parent still requires: `workbox-build`, which builds the service worker, asks
+for `glob` 11, whose versions and their `minimatch` carry known advisories. Drop an override once
+the parent's own range reaches a fixed version.
+
 Only runs on `main` save the build caches.
 
 [.bestpractices.json](.bestpractices.json) proposes the answers of the
