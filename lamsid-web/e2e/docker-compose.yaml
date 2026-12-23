@@ -1,7 +1,7 @@
-# Layered over the root docker-compose.yaml for the end-to-end tests: a stack
-# of its own, with fresh storage, reachable through the web app's port and
-# Mailpit's inbox alone, on ports Docker picks unless set, so that it runs
-# beside a development stack and other end-to-end runs.
+# Layered over the root docker-compose.yaml and the Keycloak one for the
+# end-to-end tests: a stack of its own, with fresh storage, reachable through
+# the ports of the web app, Mailpit and Keycloak alone, all free ones, so that
+# it runs beside a development stack and other end-to-end runs.
 services:
   postgres:
     ports: !reset []
@@ -24,4 +24,4 @@ services:
 
   web:
     ports: !override
-      - 127.0.0.1:${LAMSID_E2E_PORT:-}:8080
+      - 127.0.0.1:${LAMSID_E2E_PORT}:8080

@@ -3,7 +3,7 @@
 ## Overview
 
 Lamsid is a Progressive Web App backed by a JSON API, a PostgreSQL database, S3-compatible
-object storage and an SMTP server. The browser loads the static web app from nginx, which also forwards `/api/` to
+object storage and an SMTP server; it can sign users in with an OpenID Connect provider. The browser loads the static web app from nginx, which also forwards `/api/` to
 the API; the API is the only component that talks to the database. The whole stack runs from
 [docker-compose.yaml](docker-compose.yaml); commands to build and run it are in the
 [README](README.md#getting-started).
@@ -20,6 +20,7 @@ flowchart LR
     postgres[("PostgreSQL")]
     seaweedfs[("SeaweedFS<br/>S3")]
     smtp["SMTP server<br/>(Mailpit in the stack)"]
+    oidc["OpenID Connect provider<br/>(optional)"]
 
     browser -->|"HTTP: /, /assets/, service worker"| nginx
     browser -->|"HTTP: /api/…"| nginx
@@ -27,6 +28,8 @@ flowchart LR
     server -->|"sqlx"| postgres
     server -->|"S3 over HTTP"| seaweedfs
     server -->|"SMTP: verification codes"| smtp
+    browser -->|"HTTP: signs in"| oidc
+    server -->|"HTTP: discovery, keys, code exchange"| oidc
 ```
 
 ## Components
@@ -52,7 +55,8 @@ Before it listens, the server also creates the audio bucket if it does not exist
 configuration names one, makes that account the `super_admin`: it creates it, or promotes it and
 resets its password and marks its email verified, and whoever held the role before becomes an
 `admin`. It tries the SMTP server too, and logs a warning when it does not answer: the stack starts
-without it, and only sign-ups and new codes fail until it is back.
+without it, and only sign-ups and new codes fail until it is back. The OpenID Connect provider, when
+there is one, gets the same treatment.
 
 ### `lamsid-web`
 
@@ -119,6 +123,14 @@ In the stack, Mailpit is that server: it delivers nothing and shows every email 
 text of the emails, in French, lives in
 [lamsid-api/src/mail/fr.rs](lamsid-api/src/mail/fr.rs).
 
+### OpenID Connect provider
+
+An optional external system that signs users in, beside the passwords
+([ADR 0001](docs/adr/0001-delegate-sign-in-to-one-optional-openid-connect-provider.md)). The API
+finds its endpoints and its keys from the issuer the configuration names, through the `openidconnect`
+crate ([lamsid-api/src/oidc.rs](lamsid-api/src/oidc.rs)). The browser and the API reach it at that
+one URL, which every ID token must name. [keycloak/](keycloak/) adds one to the stack.
+
 ## API
 
 The routes live in [lamsid-api/src/api/](lamsid-api/src/api/), one module per resource, and the
@@ -152,6 +164,10 @@ progress, gamification), and the least role it requires as `x-required-role`.
   and sign out, and every other operation answers `403` `email_not_verified`. The database keeps
   the SHA-256 digest of the user id and the code, never the code. When the mail server refuses the
   code, the sign-up fails and creates nothing.
+- **The same session from an OpenID Connect provider.** `POST /v1/oidc-sign-ins` returns the page to
+  send the browser to, and `POST /v1/oidc-sessions` turns the code it comes back with into the
+  session any password opens; [Data flow](#data-flow) has the steps. `GET /v1/sign-in-options` tells
+  the client whether there is a provider, and its name.
 - **One error shape.** Every failure is an RFC 9457 `application/problem+json` body whose `code`
   (`validation_failed`, `element_in_use`, …) is what clients branch on; a validation failure lists
   the offending fields by their path in the request.
@@ -168,6 +184,7 @@ PostgreSQL holds everything but the audio bytes, which belong in the S3 bucket u
 ```mermaid
 erDiagram
     users ||--o{ sessions : "signs in with"
+    users ||--o{ oidc_identities : "is known to a provider as"
     users ||--o| email_verification_codes : "verifies its email with"
     users ||--o{ enrollments : "enrolls in"
     users ||--o{ user_badges : "earns"
@@ -215,6 +232,8 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   constraint trigger, since a question and its choices are written together;
 - positions are unique per parent, deferred so that a reorder rewrites them in one transaction;
 - there is one `super_admin`, and emails are stored lower-cased, unique;
+- an identity, the issuer and subject of a provider's user, belongs to one user, who has at most one
+  per issuer; an account created from one has no password;
 - a user has at most one verification code, and its `email_verified_at` stays null until the email
   is verified;
 - an enrollment's `completed_at`, once set, never changes;
@@ -264,6 +283,36 @@ network, and the service worker caches no runtime request.
 An API call from the browser goes to `/api/…` on the page's own origin; nginx strips the prefix and
 forwards it to `lamsid-api`.
 
+A sign-in with the OpenID Connect provider:
+
+```mermaid
+sequenceDiagram
+    participant app as lamsid-web
+    participant api as lamsid-api
+    participant idp as OpenID Connect provider
+
+    app->>api: POST /v1/oidc-sign-ins
+    api->>idp: discovery
+    Note over api: stores the nonce, the PKCE verifier<br/>and the digest of the state, for 10 minutes
+    api-->>app: authorization URL, state cookie
+    app->>idp: the browser leaves for the authorization URL
+    idp-->>app: back to /oidc/callback, with a code and the state
+    app->>api: POST /v1/oidc-sessions, code and state
+    Note over api: state matches the cookie,<br/>its row is deleted
+    api->>idp: discovery and keys, then code, PKCE verifier and client secret
+    idp-->>api: ID token
+    Note over api: validates the ID token,<br/>finds or creates the user
+    api-->>app: session cookie
+```
+
+The state cookie ties the sign-in to the browser that started it, and the row serves once. The ID
+token is checked for its signature, with asymmetric algorithms only, its issuer, audience,
+authorized party, expiry, issue time and nonce. The page the user was headed to waits in
+`sessionStorage` and is followed only if it is a path of the app; no redirect target ever travels
+through the provider or the API. The callback is a page of the web app, so that every failure ends on
+the sign-in page with its message. Its query holds the code, so nginx keeps it out of its access log
+and has browsers send no `Referer`.
+
 A quiz: the client draws a new order of questions and choices, scores the answers, and writes the
 attempt, with an id it generates, to its IndexedDB queue before sending anything. The end screen
 computes the XP, the badges and the unlocked sections from the queue and the last known progress,
@@ -302,6 +351,18 @@ for a user, back to draft.
   in the installed app, which would stay signed in and unverified; a code is typed where the user
   already is, and the subject carries it, so the notification alone shows it. Six digits are
   guessable only by luck: five attempts per code, and one new code a minute.
+- **An identity joins an account only through an email verified on both sides.** An email the provider
+  did not verify may be anybody's, and an account whose email is not verified here may have been
+  opened by somebody else, whose password would then open the owner's account. Anything short of both
+  is refused as `email_taken`. Once tied, the identity is found by its issuer and subject, so an email
+  changed at the provider changes nothing here.
+- **A provider that does not verify emails still works.** Its new users verify theirs with the code
+  every sign-up gets.
+- **The provider's metadata is read at each sign-in.** Sign-ins are rare, since a session slides for
+  30 days, and a cache would outlive a rotated key.
+- **Keycloak answers at `keycloak.localhost`.** Browsers resolve `*.localhost` to the machine itself,
+  and a network alias gives the API container the same name, on the same port: one issuer URL for
+  both, with no entry in `/etc/hosts`.
 - **The mailer is an SMTP client, configured by a URL.** Any provider speaks SMTP, so none is
   wired in, and the stack swaps it for Mailpit. The integration tests use `lettre`'s in-memory
   transport, from which they read the codes sent.
@@ -334,6 +395,8 @@ for a user, back to draft.
 - Only `lamsid-api` connects to PostgreSQL, and only its migrations change the schema.
 - No string shown to a user is written outside [lamsid-web/src/i18n/](lamsid-web/src/i18n/), but
   the emails, in [lamsid-api/src/mail/fr.rs](lamsid-api/src/mail/fr.rs).
+- An ID token never leaves [lamsid-api/src/oidc.rs](lamsid-api/src/oidc.rs), and neither the client
+  secret nor a code is ever logged.
 - Until its email is verified, an account reaches nothing but itself, its verification and
   signing out.
 - The service worker never answers `/api/…` or `/healthz`.
@@ -345,4 +408,6 @@ for a user, back to draft.
 
 - The interface exists in French only.
 - There is no password reset, and an account's email never changes.
+- There is one OpenID Connect provider at most. It must put the email in the ID token: the UserInfo
+  endpoint is not read. Signing out of Lamsid leaves the provider's session open.
 - The stack runs from Docker Compose only: there is no other deployment target.

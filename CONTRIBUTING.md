@@ -70,7 +70,8 @@ with `docker compose down -v`.
 
 The API tests need the Compose PostgreSQL running (`docker compose up -d postgres`): each
 integration test gets a fresh database, with the migrations applied, through `#[sqlx::test]`, an
-in-memory audio store in place of S3, and an in-memory mailer in place of SMTP.
+in-memory audio store in place of S3, an in-memory mailer in place of SMTP, and an OpenID Connect
+provider of its own on a local port.
 
 ```sh
 task test
@@ -92,14 +93,15 @@ task test:e2e -- offline
 ```
 
 `task test:e2e` needs Docker: it builds the images, starts them as a Compose project of the
-checkout's own, `lamsid-e2e-<hash of its path>`, with no published port but the web app's and
-Mailpit's, where the tests read the verification codes, and storage that goes with the containers,
-and removes it once the tests end. Both ports are free ones Docker picks, which the script prints
-(`LAMSID_E2E_PORT` and `LAMSID_E2E_MAILPIT_PORT` fix them), so a run goes beside the development
-stack and beside runs from other worktrees. [lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml)
-holds those differences, and [lamsid-web/scripts/e2e.sh](lamsid-web/scripts/e2e.sh) draws a new
-super admin password for each run. A failed test keeps its trace in `lamsid-web/test-results/`:
-`npx playwright show-trace` opens it.
+checkout's own, `lamsid-e2e-<hash of its path>`, with no published port but those of the web app,
+Mailpit, where the tests read the verification codes, and Keycloak, where they sign in, and storage
+that goes with the containers, and removes it once the tests end. All three are free ports, which
+the script prints (`LAMSID_E2E_PORT`, `LAMSID_E2E_MAILPIT_PORT` and `LAMSID_KEYCLOAK_PORT` fix
+them), so a run goes beside the development stack and beside runs from other worktrees.
+[lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml) holds those differences,
+and [lamsid-web/scripts/e2e.sh](lamsid-web/scripts/e2e.sh) draws a new super admin password for each
+run. A failed test keeps its trace in `lamsid-web/test-results/`: `npx playwright show-trace` opens
+it.
 
 - **API integration tests** in [lamsid-api/tests/](lamsid-api/tests/) drive the HTTP router
   against PostgreSQL: [api.rs](lamsid-api/tests/api.rs) by resource, as a user, an admin or the
@@ -109,10 +111,12 @@ super admin password for each run. A failed test keeps its trace in `lamsid-web/
   [lamsid-web/src/\_\_tests\_\_/](lamsid-web/src/__tests__/) and run in jsdom;
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered
   from the logo and the service worker's routing rules.
-- **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized
-  as a phone, through the whole stack built from the sources: a sign-up verified with the code
-  emailed to it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and badges, a quiz taken offline and
-  synced, a course going back to draft, a course deleted, and the promotion of an admin.
+- **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized as a
+  phone, through the whole stack built from the sources: a sign-up verified with the code emailed to
+  it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and
+  badges, a quiz taken offline and synced, a course going back to draft, a course deleted, the
+  promotion of an admin, and sign-ins through [Keycloak](keycloak/): first access, return, joined
+  account, refusals.
   `rules.spec.ts` checks the domain rules no journey walks through against the same API.
 
 A new behaviour comes with tests, and a fix with a test that fails without it.

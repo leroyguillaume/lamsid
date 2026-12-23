@@ -1,0 +1,132 @@
+{
+  "realm": "lamsid",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "lamsid",
+      "name": "Lamsid",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "lamsid-local-client",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "consentRequired": true,
+      "redirectUris": [
+        "${LAMSID_WEB_ORIGIN}/oidc/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "yasmine",
+      "email": "yasmine@lamsid.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Yasmine",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "karim",
+      "email": "karim@lamsid.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Karim",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "idris",
+      "email": "idris@lamsid.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Idris",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "lina",
+      "email": "lina@lamsid.local",
+      "emailVerified": false,
+      "enabled": true,
+      "firstName": "Lina",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "nour",
+      "email": "nour@lamsid.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Nour",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "amir",
+      "email": "amir@lamsid.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Amir",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "salma",
+      "email": "salma@lamsid.local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Salma",
+      "lastName": "Lamsid",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "lamsid",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

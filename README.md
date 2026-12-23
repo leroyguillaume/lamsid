@@ -57,6 +57,15 @@ these environment variables:
 | `MAIL_FROM` | yes | — | Sender of the emails, such as `Lamsid <no-reply@example.org>` |
 | `LAMSID_SUPER_ADMIN_EMAIL` | no | — | Email of the `super_admin`, created or promoted on start-up; whoever held the role becomes an `admin` |
 | `LAMSID_SUPER_ADMIN_PASSWORD` | with the email | — | Password of the `super_admin`, at least 8 characters, reset on each start |
+| `OIDC_ISSUER_URL` | no | — | Issuer of an OpenID Connect provider users can also sign in with, exactly as its discovery document writes it; the browser and the API must both reach it at this URL |
+| `OIDC_CLIENT_ID` | with the issuer | — | Client id registered at the provider |
+| `OIDC_CLIENT_SECRET` | with the issuer | — | Client secret registered at the provider |
+| `OIDC_REDIRECT_URL` | with the issuer | — | `/oidc/callback` on the web app's origin, such as `https://lamsid.example.org/oidc/callback`; register the same URL at the provider |
+| `OIDC_PROVIDER_NAME` | with the issuer | — | Name of the provider on the sign-in button |
+
+The provider's client is confidential, with the authorization code flow. The provider is trusted
+with accounts: an email it says is verified opens the Lamsid account with that email, so connect only
+one that really verifies emails.
 
 The web image reads one:
 
@@ -88,6 +97,18 @@ docker compose down
 ```
 
 stops the stack; `docker compose down -v` also deletes the database and the stored objects.
+
+To sign in through an OpenID Connect provider, add the Keycloak of
+[keycloak/docker-compose.yaml](keycloak/docker-compose.yaml) to the stack:
+
+```sh
+docker compose -f docker-compose.yaml -f keycloak/docker-compose.yaml up -d --build
+```
+
+The sign-in page then offers "Continuer avec Keycloak". The users are those of
+[keycloak/lamsid-realm.json](keycloak/lamsid-realm.json), such as `yasmine`, all with the password
+`lamsid`; the Keycloak console is at <http://keycloak.localhost:8180>, for `admin` with the password
+`lamsid-admin`.
 
 ## Contributing
 
