@@ -1,0 +1,29 @@
+# Required values for `helm lint` and the `trivy config` scan, which skips a
+# chart that fails to render. Not packaged: see .helmignore.
+api:
+  database:
+    url: postgres://lamsid:lint-only@postgres:5432/lamsid
+  s3:
+    accessKeyId: lint-only
+    secretAccessKey: lint-only
+  mail:
+    from: Lamsid <no-reply@lamsid.localhost>
+    smtpUrl: smtp://mailpit:1025
+  superAdmin:
+    email: admin@lamsid.localhost
+    password: lint-only-password
+  oidc:
+    enabled: true
+    issuerUrl: https://id.example.com
+    clientId: lamsid
+    clientSecret: lint-only
+    redirectUrl: https://lamsid.example.com/oidc/callback
+    providerName: Example
+ingress:
+  enabled: true
+  hosts:
+    - lamsid.example.com
+httpRoute:
+  enabled: true
+  gateway:
+    name: lint-gateway

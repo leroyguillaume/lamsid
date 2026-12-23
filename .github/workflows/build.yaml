@@ -1,5 +1,5 @@
 # Builds and scans the images on native runners for both architectures. No
-# registry receives them: the stack runs from docker-compose.yaml only.
+# registry receives them.
 name: build
 
 on:

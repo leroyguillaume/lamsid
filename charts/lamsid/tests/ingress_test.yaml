@@ -1,0 +1,55 @@
+suite: ingress
+templates:
+  - ingress.yaml
+set:
+  api:
+    database:
+      url: postgres://lamsid:secret@postgres:5432/lamsid
+    mail:
+      from: Lamsid <no-reply@example.com>
+      smtpUrl: smtp://mailpit:1025
+tests:
+  - it: is disabled by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes every host to the web app when none is given
+    set:
+      ingress.enabled: true
+    asserts:
+      - notExists:
+          path: spec.rules[0].host
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: RELEASE-NAME-lamsid-web
+            port:
+              number: 8080
+      - notExists:
+          path: spec.ingressClassName
+
+  - it: routes the given hosts with TLS
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.hosts:
+        - lamsid.example.com
+        - www.lamsid.example.com
+      ingress.tls:
+        - secretName: lamsid-tls
+          hosts:
+            - lamsid.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - lengthEqual:
+          path: spec.rules
+          count: 2
+      - equal:
+          path: spec.rules[1].host
+          value: www.lamsid.example.com
+      - equal:
+          path: spec.tls[0].secretName
+          value: lamsid-tls

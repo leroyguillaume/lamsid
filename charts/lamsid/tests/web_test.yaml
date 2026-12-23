@@ -1,0 +1,108 @@
+suite: web
+templates:
+  - web/deployment.yaml
+  - web/service-account.yaml
+  - web/service.yaml
+set:
+  api:
+    database:
+      url: postgres://lamsid:secret@postgres:5432/lamsid
+    mail:
+      from: Lamsid <no-reply@example.com>
+      smtpUrl: smtp://mailpit:1025
+tests:
+  - it: proxies the API through its Service
+    template: web/deployment.yaml
+    set:
+      api.service.port: 80
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_HOST
+            value: RELEASE-NAME-lamsid-api:80
+
+  - it: gives nginx a writable /tmp on a read-only root filesystem
+    template: web/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 1
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: runs the image matching the chart's appVersion
+    template: web/deployment.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/therealm-tech/lamsid-web:1.2.3
+      - equal:
+          path: spec.revisionHistoryLimit
+          value: 0
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+
+  - it: keeps the extra volumes next to its own
+    template: web/deployment.yaml
+    set:
+      web.extraVolumes:
+        - name: extra
+          emptyDir: {}
+      web.extraVolumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+
+  - it: creates a ServiceAccount of its own
+    template: web/service-account.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-web
+
+  - it: exposes the web app on its Service port
+    template: web/service.yaml
+    asserts:
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: web
+
+  - it: keeps serving until the Service stops sending it requests
+    template: web/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds
+          value: 5
+
+  - it: stops at once without a shutdown delay
+    template: web/deployment.yaml
+    set:
+      web.shutdownDelaySeconds: 0
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle

@@ -1,3 +1,8 @@
+# No CPU limit: a limit throttles a compressible resource.
+KSV-0011
+# The namespace comes from `helm install --namespace`.
+KSV-0110
+
 # The web image's busybox, busybox-binsh and ssl_client are fixed on amd64 but not on arm64, where
 # Alpine 3.24 only publishes 1.37.0-r32. Each entry expires so that it cannot outlive that gap.
 

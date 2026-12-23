@@ -1,0 +1,726 @@
+suite: api
+templates:
+  - api/deployment.yaml
+  - api/secret/database.yaml
+  - api/secret/s3.yaml
+  - api/secret/mail.yaml
+  - api/secret/super-admin.yaml
+  - api/secret/oidc.yaml
+  - api/secret/ca-certs.yaml
+  - api/service-account.yaml
+  - api/service.yaml
+set:
+  api:
+    database:
+      url: postgres://lamsid:secret@postgres:5432/lamsid
+    mail:
+      from: Lamsid <no-reply@example.com>
+      smtpUrl: smtp://mailpit:1025
+tests:
+  - it: fails without a database
+    template: api/secret/database.yaml
+    set:
+      api.database.url: null
+    asserts:
+      - failedTemplate:
+          errorPattern: api.database.url or api.database.existingSecret.name is required
+
+  - it: fails without an SMTP server
+    template: api/secret/mail.yaml
+    set:
+      api.mail.smtpUrl: null
+    asserts:
+      - failedTemplate:
+          errorPattern: api.mail.smtpUrl or api.mail.existingSecret.name is required
+
+  - it: fails without a sender
+    template: api/deployment.yaml
+    set:
+      api.mail.from: null
+    asserts:
+      - failedTemplate:
+          errorPattern: api.mail.from is required
+
+  - it: fails with a super admin email but no password
+    template: api/secret/super-admin.yaml
+    set:
+      api.superAdmin.email: admin@example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: api.superAdmin.password or api.superAdmin.existingSecret.name is required
+
+  - it: fails with half of the S3 credentials
+    template: api/secret/s3.yaml
+    set:
+      api.s3.accessKeyId: key-id
+    asserts:
+      - failedTemplate:
+          errorPattern: api.s3.secretAccessKey is required with api.s3.accessKeyId
+
+  - it: fails with OpenID Connect enabled but no issuerUrl
+    template: api/deployment.yaml
+    set:
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: null
+      api.oidc.clientId: lamsid
+      api.oidc.clientSecret: oidc-secret
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: Example
+    asserts:
+      - failedTemplate:
+          errorPattern: api.oidc.issuerUrl is required when api.oidc.enabled is true
+
+  - it: fails with OpenID Connect enabled but no clientId
+    template: api/deployment.yaml
+    set:
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: null
+      api.oidc.clientSecret: oidc-secret
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: Example
+    asserts:
+      - failedTemplate:
+          errorPattern: api.oidc.clientId is required when api.oidc.enabled is true
+
+  - it: fails with OpenID Connect enabled but no redirectUrl
+    template: api/deployment.yaml
+    set:
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: lamsid
+      api.oidc.clientSecret: oidc-secret
+      api.oidc.redirectUrl: null
+      api.oidc.providerName: Example
+    asserts:
+      - failedTemplate:
+          errorPattern: api.oidc.redirectUrl is required when api.oidc.enabled is true
+
+  - it: fails with OpenID Connect enabled but no providerName
+    template: api/deployment.yaml
+    set:
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: lamsid
+      api.oidc.clientSecret: oidc-secret
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: null
+    asserts:
+      - failedTemplate:
+          errorPattern: api.oidc.providerName is required when api.oidc.enabled is true
+
+  - it: fails with OpenID Connect enabled but no client secret
+    template: api/secret/oidc.yaml
+    set:
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: lamsid
+      api.oidc.clientSecret: null
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: Example
+    asserts:
+      - failedTemplate:
+          errorPattern: api.oidc.clientSecret or api.oidc.existingSecret.name is required
+
+  - it: leaves the optional features off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: api/secret/s3.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/super-admin.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/oidc.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/ca-certs.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ENDPOINT_URL
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LAMSID_SUPER_ADMIN_EMAIL
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LAMSID_SUPER_ADMIN_PASSWORD
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_ISSUER_URL
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_ID
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_SECRET
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_REDIRECT_URL
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_PROVIDER_NAME
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_FILE
+          any: true
+        template: api/deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_DIR
+          any: true
+        template: api/deployment.yaml
+
+  - it: stores inline secrets in generated Secrets, and rolls the pods when they change
+    set:
+      api.s3.accessKeyId: key-id
+      api.s3.secretAccessKey: s3-secret
+      api.superAdmin.email: admin@example.com
+      api.superAdmin.password: super-secret
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: lamsid
+      api.oidc.clientSecret: oidc-secret
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: Example
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-api-database
+        template: api/secret/database.yaml
+      - equal:
+          path: stringData
+          value:
+            DATABASE_URL: postgres://lamsid:secret@postgres:5432/lamsid
+        template: api/secret/database.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/database"]
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-lamsid-api-database
+                key: DATABASE_URL
+        template: api/deployment.yaml
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-api-s3
+        template: api/secret/s3.yaml
+      - equal:
+          path: stringData
+          value:
+            AWS_ACCESS_KEY_ID: key-id
+            AWS_SECRET_ACCESS_KEY: s3-secret
+        template: api/secret/s3.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/s3"]
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-lamsid-api-s3
+                key: AWS_ACCESS_KEY_ID
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-lamsid-api-s3
+                key: AWS_SECRET_ACCESS_KEY
+        template: api/deployment.yaml
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-api-mail
+        template: api/secret/mail.yaml
+      - equal:
+          path: stringData
+          value:
+            SMTP_URL: smtp://mailpit:1025
+        template: api/secret/mail.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/mail"]
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_URL
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-lamsid-api-mail
+                key: SMTP_URL
+        template: api/deployment.yaml
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-api-super-admin
+        template: api/secret/super-admin.yaml
+      - equal:
+          path: stringData
+          value:
+            LAMSID_SUPER_ADMIN_PASSWORD: super-secret
+        template: api/secret/super-admin.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/super-admin"]
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LAMSID_SUPER_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-lamsid-api-super-admin
+                key: LAMSID_SUPER_ADMIN_PASSWORD
+        template: api/deployment.yaml
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-api-oidc
+        template: api/secret/oidc.yaml
+      - equal:
+          path: stringData
+          value:
+            OIDC_CLIENT_SECRET: oidc-secret
+        template: api/secret/oidc.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/oidc"]
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: RELEASE-NAME-lamsid-api-oidc
+                key: OIDC_CLIENT_SECRET
+        template: api/deployment.yaml
+
+  - it: reads existing Secrets under their own keys instead of generating them
+    set:
+      api.database.url: null
+      api.database.existingSecret.name: lamsid-db-app
+      api.database.existingSecret.key: uri
+      api.s3.existingSecret.name: lamsid
+      api.s3.existingSecret.accessKeyIdKey: s3-id
+      api.s3.existingSecret.secretAccessKeyKey: s3-secret
+      api.mail.smtpUrl: null
+      api.mail.existingSecret.name: lamsid
+      api.mail.existingSecret.key: smtp
+      api.superAdmin.email: admin@example.com
+      api.superAdmin.existingSecret.name: lamsid
+      api.superAdmin.existingSecret.key: admin
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: lamsid
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: Example
+      api.oidc.existingSecret.name: lamsid
+      api.oidc.existingSecret.key: oidc
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: api/secret/database.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/s3.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/mail.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/super-admin.yaml
+      - hasDocuments:
+          count: 0
+        template: api/secret/oidc.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: lamsid-db-app
+                key: uri
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: lamsid
+                key: s3-id
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: lamsid
+                key: s3-secret
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_URL
+            valueFrom:
+              secretKeyRef:
+                name: lamsid
+                key: smtp
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LAMSID_SUPER_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: lamsid
+                key: admin
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: lamsid
+                key: oidc
+        template: api/deployment.yaml
+      - notExists:
+          path: spec.template.metadata.annotations
+        template: api/deployment.yaml
+
+  - it: maps the configuration onto the API's environment
+    template: api/deployment.yaml
+    set:
+      api.database.maxConnections: 25
+      api.s3.bucket: audio
+      api.s3.region: eu-west-3
+      api.s3.endpointUrl: http://seaweedfs:8333
+      api.superAdmin.email: admin@example.com
+      api.superAdmin.password: super-secret
+      api.log.filter: lamsid_api=debug
+      api.log.format: json
+      api.oidc.enabled: true
+      api.oidc.issuerUrl: https://id.example.com/realms/lamsid
+      api.oidc.clientId: lamsid
+      api.oidc.clientSecret: oidc-secret
+      api.oidc.redirectUrl: https://lamsid.example.com/oidc/callback
+      api.oidc.providerName: Example
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BIND_ADDR
+            value: 0.0.0.0:3000
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_MAX_CONNECTIONS
+            value: "25"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_BUCKET
+            value: audio
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_REGION
+            value: eu-west-3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ENDPOINT_URL
+            value: http://seaweedfs:8333
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_FROM
+            value: Lamsid <no-reply@example.com>
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LAMSID_SUPER_ADMIN_EMAIL
+            value: admin@example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_ISSUER_URL
+            value: https://id.example.com/realms/lamsid
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_CLIENT_ID
+            value: lamsid
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_REDIRECT_URL
+            value: https://lamsid.example.com/oidc/callback
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OIDC_PROVIDER_NAME
+            value: Example
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_FILTER
+            value: lamsid_api=debug
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_FORMAT
+            value: json
+
+  - it: keeps the pods running while the database is down
+    template: api/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /docs
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /healthz
+
+  - it: runs the image matching the chart's appVersion under the restricted profile
+    template: api/deployment.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/therealm-tech/lamsid-api:1.2.3
+      - equal:
+          path: spec.revisionHistoryLimit
+          value: 0
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - notExists:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+      - notExists:
+          path: spec.template.spec.volumes
+
+  - it: lets the component override a global value
+    template: api/deployment.yaml
+    set:
+      global.replicaCount: 3
+      global.image.tag: 9.9.9
+      api.replicaCount: 0
+      api.image.tag: 1.0.0
+      api.podSecurityContext.fsGroup: 70000
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/therealm-tech/lamsid-api:1.0.0
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 70000
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+
+  - it: adds the extra environment, volumes and mounts
+    template: api/deployment.yaml
+    set:
+      global.extraEnv:
+        - name: RUST_BACKTRACE
+          value: "1"
+      api.extraVolumes:
+        - name: scratch
+          emptyDir: {}
+      api.extraVolumeMounts:
+        - name: scratch
+          mountPath: /scratch
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUST_BACKTRACE
+            value: "1"
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: scratch
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: scratch
+            mountPath: /scratch
+
+  - it: trusts an inline CA bundle on top of the image's public roots
+    set:
+      api.caCerts.inline: |
+        -----BEGIN CERTIFICATE-----
+        MIIB
+        -----END CERTIFICATE-----
+    asserts:
+      - isKind:
+          of: Secret
+        template: api/secret/ca-certs.yaml
+      - matchRegex:
+          path: stringData["ca-certificates.crt"]
+          pattern: BEGIN CERTIFICATE
+        template: api/secret/ca-certs.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_FILE
+            value: /etc/lamsid/ca-certs/ca-certificates.crt
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_DIR
+            value: /etc/ssl/certs
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ca-certs
+            secret:
+              secretName: RELEASE-NAME-lamsid-api-ca-certs
+        template: api/deployment.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/ca-certs"]
+        template: api/deployment.yaml
+
+  - it: mounts a CA bundle from an existing ConfigMap
+    set:
+      api.caCerts.existing.name: corporate-ca
+      api.caCerts.existing.key: ca.pem
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: api/secret/ca-certs.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ca-certs
+            configMap:
+              name: corporate-ca
+        template: api/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: ca-certs
+            mountPath: /etc/lamsid/ca-certs/ca.pem
+            subPath: ca.pem
+            readOnly: true
+        template: api/deployment.yaml
+
+  - it: rejects a CA bundle in an unknown kind of resource
+    template: api/deployment.yaml
+    set:
+      api.caCerts.existing.name: corporate-ca
+      api.caCerts.existing.kind: Volume
+    asserts:
+      - failedTemplate:
+          errorPattern: api.caCerts.existing.kind must be ConfigMap or Secret
+
+  - it: creates a dedicated ServiceAccount
+    template: api/service-account.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lamsid-api
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: uses a ServiceAccount it does not create
+    set:
+      global.serviceAccount.create: false
+      api.serviceAccount.name: shared
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: api/service-account.yaml
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: shared
+        template: api/deployment.yaml
+
+  - it: exposes the API on its Service port
+    template: api/service.yaml
+    set:
+      api.service.port: 80
+    asserts:
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+
+  - it: keeps serving until the Service stops sending it requests
+    template: api/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds
+          value: 5
+
+  - it: stops at once without a shutdown delay
+    template: api/deployment.yaml
+    set:
+      api.shutdownDelaySeconds: 0
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle

@@ -1,0 +1,17 @@
+apiVersion: v2
+name: lamsid
+description: Lamsid, a web app to learn Arabic and Islam course by course. Deploys the API and the web app against an external PostgreSQL database, S3 store and SMTP server.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+# The pods' `preStop.sleep` hook is on by default from 1.30.
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/therealm-tech/lamsid
+icon: https://raw.githubusercontent.com/therealm-tech/lamsid/main/lamsid-web/public/logo.svg
+sources:
+  - https://github.com/therealm-tech/lamsid
+maintainers:
+  - name: Guillaume Leroy
+    email: gleroy@therealm.tech
+annotations:
+  artifacthub.io/license: Apache-2.0

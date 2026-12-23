@@ -110,6 +110,63 @@ The sign-in page then offers "Continuer avec Keycloak". The users are those of
 `lamsid`; the Keycloak console is at <http://keycloak.localhost:8180>, for `admin` with the password
 `lamsid-admin`.
 
+### Deployment on Kubernetes
+
+The Helm chart in [charts/lamsid/](charts/lamsid/) runs the API and the web app. You provide the
+rest:
+
+- PostgreSQL 18 or later, accepting unencrypted connections: the API has no TLS towards it;
+- an S3 store;
+- an SMTP server;
+- both images: no registry holds them, so build them from their Dockerfiles and push them to one your
+  cluster pulls from.
+
+Put the credentials in a Secret of the release's namespace, here `lamsid`, with the entries
+`DATABASE_URL`, `SMTP_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
+`LAMSID_SUPER_ADMIN_PASSWORD`, then write a `values.yaml`:
+
+```yaml
+global:
+  image:
+    tag: <tag>
+api:
+  image:
+    repository: registry.example.org/lamsid-api
+  database:
+    existingSecret:
+      name: lamsid
+  s3:
+    endpointUrl: https://s3.example.org
+    existingSecret:
+      name: lamsid
+  mail:
+    from: Lamsid <no-reply@example.org>
+    existingSecret:
+      name: lamsid
+  superAdmin:
+    email: admin@example.org
+    existingSecret:
+      name: lamsid
+web:
+  image:
+    repository: registry.example.org/lamsid-web
+ingress:
+  enabled: true
+  hosts:
+    - lamsid.example.org
+  tls:
+    - secretName: lamsid-tls
+      hosts:
+        - lamsid.example.org
+```
+
+```sh
+helm upgrade --install lamsid charts/lamsid --namespace lamsid --values values.yaml
+```
+
+A Gateway API HTTPRoute can take the place of the Ingress. The [chart's README](charts/lamsid/README.md)
+lists every value, the OpenID Connect provider's included.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,0 +1,302 @@
+# -- Values shared by the `api` and `web` components. Any key below but `fullnameOverride` can be overridden for one component by setting it under `api:` or `web:`, e.g. `api.replicaCount`.
+# @default -- See its keys below.
+global:
+  # -- (string) Overrides the name the chart's objects are prefixed with. Unset → `<release>-lamsid`, or `<release>` when the release name already contains `lamsid`.
+  fullnameOverride: ~
+  # -- Container image settings; each component sets its own `image.repository`.
+  image:
+    # -- (string) Image tag. Unset → the chart's `appVersion`, so both images match the application release the chart was made for.
+    tag: ~
+    # -- Kubernetes image pull policy.
+    pullPolicy: IfNotPresent
+  # -- (list) Secrets used to pull the images, as `- name: <secret>`.
+  imagePullSecrets: []
+  # -- Number of pods per component. The API is stateless and migrates the database under a lock, so it can run several replicas.
+  replicaCount: 1
+  # -- Number of old ReplicaSets each Deployment keeps for rollback.
+  revisionHistoryLimit: 0
+  # -- ServiceAccount settings; each component gets its own ServiceAccount.
+  serviceAccount:
+    # -- Create a ServiceAccount per component. `false` → pods use `serviceAccount.name`, or the namespace's `default`.
+    create: true
+    # -- (object) Annotations added to the ServiceAccounts.
+    annotations: {}
+  # -- Service settings; each component sets its own `service.port`.
+  service:
+    # -- Kubernetes Service type.
+    type: ClusterIP
+  # -- (object) Annotations added to every pod.
+  podAnnotations: {}
+  # -- (object) Labels added to every pod.
+  podLabels: {}
+  # -- Pod-level security context; loosening it breaks the restricted Pod Security Standard.
+  podSecurityContext:
+    # -- Refuse to start a container whose image runs as UID 0.
+    runAsNonRoot: true
+    # -- UID the containers run as: the `nonroot` user both images are built with.
+    runAsUser: 65532
+    # -- Primary GID the containers run as.
+    runAsGroup: 65532
+    # -- GID that owns the mounted volumes.
+    fsGroup: 65532
+    # -- Seccomp profile applied to the pods.
+    seccompProfile:
+      # -- Seccomp profile type.
+      type: RuntimeDefault
+  # -- Container-level security context; loosening it breaks the restricted Pod Security Standard.
+  securityContext:
+    # -- Forbid gaining more privileges than the parent process.
+    allowPrivilegeEscalation: false
+    # -- Mount the image read-only; the web app gets an `emptyDir` volume on `/tmp`, where nginx writes.
+    readOnlyRootFilesystem: true
+    # -- Linux capabilities.
+    capabilities:
+      # -- Capabilities removed from the containers.
+      drop:
+        - ALL
+  # -- Probe holding back liveness and readiness until the server answers; the API applies its migrations first.
+  startupProbe:
+    # -- HTTP request the probe sends.
+    httpGet:
+      # -- Path of the health endpoint.
+      path: /healthz
+      # -- Named container port probed.
+      port: http
+    # -- Seconds between two probes.
+    periodSeconds: 2
+    # -- Failed probes tolerated before the container is restarted.
+    failureThreshold: 60
+  # -- Probe restarting a container that stops answering.
+  livenessProbe:
+    # -- HTTP request the probe sends.
+    httpGet:
+      # -- Path of the health endpoint.
+      path: /healthz
+      # -- Named container port probed.
+      port: http
+    # -- Seconds between two probes.
+    periodSeconds: 10
+    # -- Failed probes tolerated before the container is restarted.
+    failureThreshold: 3
+  # -- Probe taking a pod out of its Service while it does not answer.
+  readinessProbe:
+    # -- HTTP request the probe sends.
+    httpGet:
+      # -- Path of the health endpoint.
+      path: /healthz
+      # -- Named container port probed.
+      port: http
+    # -- Seconds between two probes.
+    periodSeconds: 5
+    # -- Failed probes tolerated before the pod is marked unready.
+    failureThreshold: 3
+  # -- Seconds a stopping pod keeps serving, for its Service to stop sending it requests first: without them, every rollout drops some. `0` → stops at once.
+  shutdownDelaySeconds: 5
+  # -- (object) Node labels the pods must run on.
+  nodeSelector: {}
+  # -- (list) Tolerations of the pods.
+  tolerations: []
+  # -- (object) Affinity rules of the pods.
+  affinity: {}
+  # -- (list) Extra environment variables added to the containers.
+  extraEnv: []
+  # -- (list) Extra volumes added to the pods.
+  extraVolumes: []
+  # -- (list) Extra volume mounts added to the containers.
+  extraVolumeMounts: []
+
+# -- The HTTP API (`lamsid-api`). It owns the database schema and applies its migrations on start-up.
+# @default -- See its keys below.
+api:
+  # -- Image of the API.
+  image:
+    # -- Image repository of the API.
+    repository: ghcr.io/therealm-tech/lamsid-api
+  # -- ServiceAccount of the API.
+  serviceAccount:
+    # -- (string) Name of the ServiceAccount. Unset → `<fullname>-api`.
+    name: ~
+  # -- Service in front of the API, reached by the web app.
+  service:
+    # -- Port of the Service.
+    port: 3000
+  # -- PostgreSQL connection, version 18 or later. The database is external: the chart only hands its URL to the API.
+  database:
+    # -- (string) Connection string, e.g. `postgres://user:password@host:5432/lamsid`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. The API speaks plain text to PostgreSQL: a server that requires TLS refuses it.
+    url: ~
+    # -- Read the connection string from a Secret you manage instead of `url`.
+    existingSecret:
+      # -- (string) Name of the Secret. Set → takes precedence over `url`.
+      name: ~
+      # -- Key in that Secret holding the connection string, e.g. `uri` in the Secret CloudNativePG generates.
+      key: DATABASE_URL
+    # -- Size of the connection pool of each replica (`DB_MAX_CONNECTIONS`); the database must accept `replicaCount` times this many connections.
+    maxConnections: 10
+  # -- S3 store of the audio files. It is external; the API creates the bucket on start-up when it is missing.
+  s3:
+    # -- Bucket of the audio files (`S3_BUCKET`).
+    bucket: lamsid-audio
+    # -- Region of the bucket (`AWS_REGION`).
+    region: us-east-1
+    # -- (string) Endpoint of a store other than AWS (`AWS_ENDPOINT_URL`), e.g. `http://seaweedfs:8333`; an `http://` URL allows plain HTTP. Unset → AWS.
+    endpointUrl: ~
+    # -- (string) Access key id. Stored in a generated Secret. Ignored when `existingSecret.name` is set. Without credentials, the requests are unsigned.
+    accessKeyId: ~
+    # -- (string) Secret access key. Stored in a generated Secret. Ignored when `existingSecret.name` is set.
+    secretAccessKey: ~
+    # -- Read both credentials from a Secret you manage instead of `accessKeyId` and `secretAccessKey`.
+    existingSecret:
+      # -- (string) Name of the Secret. Set → takes precedence over the inline credentials.
+      name: ~
+      # -- Key in that Secret holding the access key id.
+      accessKeyIdKey: AWS_ACCESS_KEY_ID
+      # -- Key in that Secret holding the secret access key.
+      secretAccessKeyKey: AWS_SECRET_ACCESS_KEY
+  # -- Emails the API sends: the verification codes of new accounts.
+  mail:
+    # -- (string) Sender (`MAIL_FROM`), e.g. `Lamsid <no-reply@example.org>`. Required.
+    from: ~
+    # -- (string) SMTP server, e.g. `smtps://user:password@host:465`, or `smtp://user:password@host:587?tls=required` for STARTTLS. Stored in a generated Secret. Ignored when `existingSecret.name` is set.
+    smtpUrl: ~
+    # -- Read the SMTP URL from a Secret you manage instead of `smtpUrl`.
+    existingSecret:
+      # -- (string) Name of the Secret. Set → takes precedence over `smtpUrl`.
+      name: ~
+      # -- Key in that Secret holding the SMTP URL.
+      key: SMTP_URL
+  # -- Super admin account, created or promoted on every start-up, its password reset each time.
+  superAdmin:
+    # -- (string) Email of the account (`LAMSID_SUPER_ADMIN_EMAIL`). Unset → the accounts are left as they are.
+    email: ~
+    # -- (string) Password of the account, at least 8 characters. Stored in a generated Secret. Ignored when `existingSecret.name` is set.
+    password: ~
+    # -- Read the password from a Secret you manage instead of `password`.
+    existingSecret:
+      # -- (string) Name of the Secret. Set → takes precedence over `password`.
+      name: ~
+      # -- Key in that Secret holding the password.
+      key: LAMSID_SUPER_ADMIN_PASSWORD
+  # -- OpenID Connect provider users can sign in with, beside their password. It is trusted with accounts: connect only one that really verifies emails.
+  oidc:
+    # -- Offer the provider on the sign-in page. `true` → every key below is required.
+    enabled: false
+    # -- (string) Issuer (`OIDC_ISSUER_URL`), exactly as its discovery document names it; browsers and the API pods must both reach it at this URL.
+    issuerUrl: ~
+    # -- (string) Client id registered at the provider (`OIDC_CLIENT_ID`).
+    clientId: ~
+    # -- (string) Client secret registered at the provider. Stored in a generated Secret. Ignored when `existingSecret.name` is set.
+    clientSecret: ~
+    # -- Read the client secret from a Secret you manage instead of `clientSecret`.
+    existingSecret:
+      # -- (string) Name of the Secret. Set → takes precedence over `clientSecret`.
+      name: ~
+      # -- Key in that Secret holding the client secret.
+      key: OIDC_CLIENT_SECRET
+    # -- (string) `/oidc/callback` on the web app's public origin (`OIDC_REDIRECT_URL`), e.g. `https://lamsid.example.org/oidc/callback`; register the same URL at the provider.
+    redirectUrl: ~
+    # -- (string) Name of the provider on the sign-in button (`OIDC_PROVIDER_NAME`).
+    providerName: ~
+  # -- Logging of the API.
+  log:
+    # -- `tracing` filter directive (`LOG_FILTER`), e.g. `info,lamsid_api=debug`.
+    filter: info
+    # -- Log format (`LOG_FORMAT`): `text` or `json`.
+    format: text
+  # -- Extra CA certificates to trust for the S3 store, the SMTP server and the OpenID Connect provider, on top of the public roots of the image; supply only your private CA.
+  caCerts:
+    # -- (string) Inline PEM bundle. Stored in a Secret and mounted. Ignored when `existing.name` is set.
+    inline: ~
+    # -- Mount the PEM bundle from a resource you already manage, instead of `inline`.
+    existing:
+      # -- Kind of the resource: `ConfigMap` or `Secret`.
+      kind: ConfigMap
+      # -- (string) Name of the resource. Set → mounts from it instead of generating a Secret from `inline`.
+      name: ~
+      # -- Key in the resource holding the PEM bundle (also the mounted file name).
+      key: ca-certificates.crt
+  # -- Probe restarting a container that stops answering.
+  livenessProbe:
+    # -- HTTP request the probe sends.
+    httpGet:
+      # -- A page the API serves without its database: `/healthz` fails with the database, and restarting the pods would not bring it back.
+      path: /docs
+  # -- Resources of the API container. Hashing a password takes about 19 MiB, once per concurrent sign-in, and an audio upload is held in memory, up to 10 MiB.
+  resources:
+    # -- Resources reserved for the container.
+    requests:
+      # -- CPU reserved.
+      cpu: 50m
+      # -- Memory reserved.
+      memory: 64Mi
+      # -- Ephemeral storage reserved.
+      ephemeral-storage: 64Mi
+    # -- Resource caps; CPU is deliberately left unlimited.
+    limits:
+      # -- Memory cap.
+      memory: 256Mi
+      # -- Ephemeral storage cap.
+      ephemeral-storage: 256Mi
+
+# -- The web (`lamsid-web`): nginx serving the front end and proxying `/api/` to the API Service.
+# @default -- See its keys below.
+web:
+  # -- Image of the web app.
+  image:
+    # -- Image repository of the web app.
+    repository: ghcr.io/therealm-tech/lamsid-web
+  # -- ServiceAccount of the web app.
+  serviceAccount:
+    # -- (string) Name of the ServiceAccount. Unset → `<fullname>-web`.
+    name: ~
+  # -- Service in front of the web app, the one the Ingress and the HTTPRoute point at.
+  service:
+    # -- Port of the Service.
+    port: 8080
+  # -- Resources of the web container. Its `emptyDir` volumes count against the ephemeral storage.
+  resources:
+    # -- Resources reserved for the container.
+    requests:
+      # -- CPU reserved.
+      cpu: 10m
+      # -- Memory reserved.
+      memory: 32Mi
+      # -- Ephemeral storage reserved.
+      ephemeral-storage: 64Mi
+    # -- Resource caps; CPU is deliberately left unlimited.
+    limits:
+      # -- Memory cap.
+      memory: 128Mi
+      # -- Ephemeral storage cap.
+      ephemeral-storage: 256Mi
+
+# -- Ingress routing every path to the web Service. Put TLS in front of it: the session cookie is a credential, and browsers only install a Progressive Web App served over HTTPS.
+# @default -- See its keys below.
+ingress:
+  # -- Create the Ingress.
+  enabled: false
+  # -- (string) IngressClass of the Ingress. Unset → the cluster's default class.
+  className: ~
+  # -- (object) Annotations of the Ingress, e.g. for cert-manager. A controller that limits the size of requests must accept audio uploads of 10 MiB.
+  annotations: {}
+  # -- (list) Host names served, e.g. `- lamsid.example.com`. Empty → every host.
+  hosts: []
+  # -- (list) TLS settings, as `- secretName: <secret>` with its `hosts`.
+  tls: []
+
+# -- Gateway API HTTPRoute routing every path to the web Service. The chart only creates the route; the Gateway is managed outside it.
+# @default -- See its keys below.
+httpRoute:
+  # -- Create the HTTPRoute.
+  enabled: false
+  # -- (object) Annotations of the HTTPRoute.
+  annotations: {}
+  # -- Gateway the route attaches to.
+  gateway:
+    # -- (string) Name of the Gateway. Required when the HTTPRoute is enabled.
+    name: ~
+    # -- (string) Namespace of the Gateway. Unset → the release namespace.
+    namespace: ~
+    # -- (string) Listener of the Gateway to attach to. Unset → every listener that accepts the route.
+    sectionName: ~
+  # -- (list) Host names matched, e.g. `- lamsid.example.com`. Empty → the Gateway listener's host names.
+  hostnames: []

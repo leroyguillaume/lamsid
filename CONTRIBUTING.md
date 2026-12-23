@@ -7,8 +7,9 @@ keep `pre-commit` and the tests green, and update the docs in the same pull requ
 
 ## Development setup
 
-The repository holds two projects: the Rust API in [lamsid-api/](lamsid-api/) and the React web
-app in [lamsid-web/](lamsid-web/). See [README.md](README.md#getting-started) for running the whole
+The repository holds two projects, the Rust API in [lamsid-api/](lamsid-api/) and the React web
+app in [lamsid-web/](lamsid-web/), and the Helm chart that deploys them, in
+[charts/lamsid/](charts/lamsid/). See [README.md](README.md#getting-started) for running the whole
 stack with Docker.
 
 [mise](https://mise.jdx.dev) installs every tool at the version pinned in [mise.toml](mise.toml):
@@ -77,8 +78,8 @@ provider of its own on a local port.
 task test
 ```
 
-`task test:api`, `task test:web` and `task test:e2e` run one suite each, and pass what follows `--`
-to the test runner:
+`task test:api`, `task test:web`, `task test:chart` and `task test:e2e` run one suite each, and pass
+what follows `--` to the test runner:
 
 ```sh
 task test:api -- --test api serves_the_openapi_document
@@ -111,6 +112,9 @@ it.
   [lamsid-web/src/\_\_tests\_\_/](lamsid-web/src/__tests__/) and run in jsdom;
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered
   from the logo and the service worker's routing rules.
+- **Chart tests** ([helm-unittest](https://github.com/helm-unittest/helm-unittest)) in
+  [charts/lamsid/tests/](charts/lamsid/tests/) check the manifests the chart renders; they need no
+  cluster.
 - **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized as a
   phone, through the whole stack built from the sources: a sign-up verified with the code emailed to
   it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and
@@ -177,6 +181,8 @@ Most hooks either fix the file, to be staged again, or name what to fix. These n
 | `biome-check`, `tsc` | they run the versions installed in the web app: run `task setup` if they are missing. Biome fixes what it can |
 | `sqlfluff-lint` | it reports without fixing, rule by rule, against [.sqlfluff](.sqlfluff): reformat the migration as it says |
 | `trivy-dockerfile-api`, `trivy-dockerfile-web` | fix the Dockerfile: a finding is never ignored |
+| `helm-docs` | it rewrites the chart's README from [values.yaml](charts/lamsid/values.yaml) and `README.md.gotmpl`: stage the result |
+| `helm-lint`, `trivy-chart` | they render the chart with [values-lint.yaml](charts/lamsid/values-lint.yaml): a value the chart comes to require goes there too, since Trivy skips a chart that does not render |
 | `no-co-authors` | it checks the commit message, so `task lint` does not run it: remove the co-author or "generated with" line |
 
 `--no-verify` and `SKIP=` are not the fix: a red hook is a real finding. If a rule is wrong for this
@@ -221,7 +227,7 @@ of them false updates it in the same pull request.
 ## Submitting a change
 
 - Commit subjects are short, imperative and lowercase, with an optional `area:` prefix (`api:`,
-  `web:`, `ci:`, `docker:`); follow `git log --oneline`.
+  `web:`, `chart:`, `ci:`, `docker:`); follow `git log --oneline`.
 - A pull request is green on CI, updates the documentation it affects, and carries one of the
   labels listed in [.github/release.yaml](.github/release.yaml) so it lands in the right section of
   the release notes.
