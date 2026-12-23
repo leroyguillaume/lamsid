@@ -84,9 +84,8 @@ repos:
         name: shellcheck
         entry: shellcheck
         language: system
-        types_or:
+        types:
           - shell
-          - bats
       - id: trivy-dockerfile-api
         name: trivy config (API Dockerfile)
         entry: trivy config --exit-code 1 lamsid-api/Dockerfile

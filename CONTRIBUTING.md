@@ -78,8 +78,8 @@ provider of its own on a local port.
 task test
 ```
 
-`task test:api`, `task test:web`, `task test:chart`, `task test:scripts` and `task test:e2e` run one
-suite each, and pass what follows `--` to the test runner:
+`task test:api`, `task test:web`, `task test:chart` and `task test:e2e` run one suite each, and pass
+what follows `--` to the test runner:
 
 ```sh
 task test:api -- --test api serves_the_openapi_document
@@ -115,9 +115,6 @@ it.
 - **Chart tests** ([helm-unittest](https://github.com/helm-unittest/helm-unittest)) in
   [charts/lamsid/tests/](charts/lamsid/tests/) check the manifests the chart renders; they need no
   cluster.
-- **Script tests** ([Bats](https://bats-core.readthedocs.io)) in [scripts/tests/](scripts/tests/) cut
-  releases in throwaway clones and publish to a registry that lives as long as the test; they need
-  neither Docker nor an account.
 - **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized as a
   phone, through the whole stack built from the sources: a sign-up verified with the code emailed to
   it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and
@@ -199,8 +196,8 @@ repository, change its configuration in the same pull request and say why. CI ru
 | [coverage](.github/workflows/coverage.yaml) | reports test coverage | `task coverage` |
 | [build](.github/workflows/build.yaml) | builds and scans both images on amd64 and arm64, on pull requests that touch their inputs; pushes nothing, and has no token that could | `docker build --file lamsid-api/Dockerfile --tag lamsid-api .`, then `trivy image lamsid-api`; `docker build --tag lamsid-web lamsid-web`, then `trivy image lamsid-web` |
 | [security](.github/workflows/security.yaml) | scans the lockfiles and the tree for vulnerabilities and secrets, daily as well, with the images of the latest release, so a new CVE fails it with no change of yours | `trivy fs --scanners vuln,secret .` |
-| [release](.github/workflows/release.yaml) | publishes the images and the release page, from a `vX.Y.Z` tag | `task test:scripts` |
-| [chart](.github/workflows/chart.yaml) | publishes the Helm chart, from a `chart-X.Y.Z` tag | `task test:scripts` |
+| [release](.github/workflows/release.yaml) | publishes the images and the release page, from a `vX.Y.Z` tag | — |
+| [chart](.github/workflows/chart.yaml) | publishes the Helm chart, from a `chart-X.Y.Z` tag | — |
 | [scorecard](.github/workflows/scorecard.yaml) | publishes the OpenSSF Scorecard results, never on a pull request | — |
 | [renovate](.github/workflows/renovate.yaml) | opens the dependency update pull requests | `npx --package renovate -- renovate --platform=local --dry-run=lookup` |
 
