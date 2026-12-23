@@ -64,6 +64,10 @@ spec:
           env:
             - name: BIND_ADDR
               value: "0.0.0.0:3000"
+            {{- if $c.insecureCookies }}
+            - name: INSECURE_COOKIES
+              value: "true"
+            {{- end }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

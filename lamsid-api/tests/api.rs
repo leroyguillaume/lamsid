@@ -11,6 +11,8 @@ mod audio;
 mod authoring;
 #[path = "api/contract.rs"]
 mod contract;
+#[path = "api/cookies.rs"]
+mod cookies;
 #[path = "api/email_verification.rs"]
 mod email_verification;
 #[path = "api/learning.rs"]

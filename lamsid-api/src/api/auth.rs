@@ -16,7 +16,7 @@ use super::{
     error::{AppError, ProblemCode, violated_constraint},
     extract::{AnyAccount, Session, ValidJson},
     respond::{Created, OperationDocs, WithCookie},
-    session::{cleared_cookie, close_session, open_session, session_cookie, session_token},
+    session::{close_session, open_session, session_token},
     users::{USER_COLUMNS, UserResponse, load_user},
 };
 use crate::{
@@ -157,7 +157,7 @@ async fn create_user(
     tx.commit().await?;
     tracing::info!(user_id = %user.id, "user signed up");
     Ok(WithCookie(
-        session_cookie(&token),
+        state.cookies.session(&token),
         Created {
             location: "/v1/users/me".to_owned(),
             body: user,
@@ -203,7 +203,7 @@ async fn create_session(
     tx.commit().await?;
     tracing::debug!(%user_id, "user signed in");
     Ok(WithCookie(
-        session_cookie(&token),
+        state.cookies.session(&token),
         Created {
             location: "/v1/sessions/current".to_owned(),
             body: SessionResponse { user, expires_at },
@@ -218,5 +218,5 @@ async fn delete_current_session(
     if let Some(token) = session_token(&headers) {
         close_session(&state.pool, token).await?;
     }
-    Ok(WithCookie(cleared_cookie(), NoContent))
+    Ok(WithCookie(state.cookies.cleared_session(), NoContent))
 }

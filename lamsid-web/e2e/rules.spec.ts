@@ -32,6 +32,8 @@ test.describe("accounts", () => {
 		expect(cookie).toMatch(/^lamsid_session=/);
 		expect(cookie).toMatch(/HttpOnly/i);
 		expect(cookie).toMatch(/Max-Age=2592000/i);
+		// Safari would drop a Secure cookie on this plain HTTP stack.
+		expect(cookie).not.toMatch(/; Secure/i);
 
 		const me = await context.get("v1/users/me");
 		expect(me.status()).toBe(200);

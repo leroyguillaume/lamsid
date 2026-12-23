@@ -6,11 +6,7 @@ use aide::axum::{
     ApiRouter,
     routing::{get_with, post_with},
 };
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, HeaderValue},
-};
+use axum::{Json, extract::State, http::HeaderMap};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -24,7 +20,7 @@ use super::{
     error::{AppError, ProblemCode, violated_constraint},
     extract::ValidJson,
     respond::{Created, OperationDocs, WithCookie},
-    session::{cookie_value, open_session, session_cookie},
+    session::{cookie_value, open_session},
     users::load_user,
 };
 use crate::{
@@ -173,7 +169,11 @@ async fn create_oidc_sign_in(
     tx.commit().await?;
     tracing::debug!("OIDC sign-in started");
     Ok(WithCookie(
-        state_cookie(&request.state),
+        state.cookies.set(
+            STATE_COOKIE,
+            &request.state,
+            i64::from(SIGN_IN_VALID_MINUTES) * 60,
+        ),
         Json(OidcSignInResponse {
             authorization_url: request.authorization_url,
         }),
@@ -224,7 +224,7 @@ async fn create_oidc_session(
     tx.commit().await?;
     tracing::debug!(%user_id, "user signed in with OIDC");
     Ok(WithCookie(
-        session_cookie(&token),
+        state.cookies.session(&token),
         Created {
             location: "/v1/sessions/current".to_owned(),
             body: SessionResponse { user, expires_at },
@@ -239,14 +239,6 @@ fn configured_provider(state: &AppState) -> Result<&OidcProvider, AppError> {
 fn provider_failed(error: &anyhow::Error) -> AppError {
     tracing::error!(error = format!("{error:#}"), "OIDC provider failed");
     AppError::new(ProblemCode::OidcProviderFailed)
-}
-
-fn state_cookie(state: &str) -> HeaderValue {
-    HeaderValue::from_str(&format!(
-        "{STATE_COOKIE}={state}; Path=/; Max-Age={}; HttpOnly; SameSite=Lax",
-        SIGN_IN_VALID_MINUTES * 60
-    ))
-    .expect("a base64url token is a valid header value")
 }
 
 /// The user this identity already belongs to, whatever its email is now.

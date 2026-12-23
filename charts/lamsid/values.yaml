@@ -120,6 +120,8 @@ api:
   service:
     # -- Port of the Service.
     port: 3000
+  # -- Set the cookies without `Secure` (`INSECURE_COOKIES`), for browsers that reach the web app over plain HTTP. Leave it `false` when it is served over HTTPS.
+  insecureCookies: false
   # -- PostgreSQL connection, version 18 or later. The database is external: the chart only hands its URL to the API.
   database:
     # -- (string) Connection string, e.g. `postgres://user:password@host:5432/lamsid?sslmode=verify-full`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. Without `sslmode`, the server's certificate is not checked and the connection may be unencrypted.
@@ -269,7 +271,7 @@ web:
       # -- Ephemeral storage cap.
       ephemeral-storage: 256Mi
 
-# -- Ingress routing every path to the web Service. Put TLS in front of it: the session cookie is a credential, and browsers only install a Progressive Web App served over HTTPS.
+# -- Ingress routing every path to the web Service. Put TLS in front of it: browsers keep the session cookie only over HTTPS, unless `api.insecureCookies` is `true`, and they only install a Progressive Web App served over HTTPS.
 # @default -- See its keys below.
 ingress:
   # -- Create the Ingress.
