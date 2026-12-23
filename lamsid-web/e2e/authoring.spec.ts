@@ -55,7 +55,7 @@ function elementCard(page: Page, number: number): Locator {
 }
 
 async function uploadAudio(card: Locator, name: string): Promise<void> {
-	await card.getByLabel("Fichier audio").setInputFiles({
+	await card.getByLabel("Choisir un fichier").setInputFiles({
 		name,
 		mimeType: "audio/wav",
 		buffer: toneWav(),

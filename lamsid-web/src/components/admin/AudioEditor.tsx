@@ -185,18 +185,23 @@ export function AudioEditor({ element, onUploaded }: AudioEditorProps) {
 				className="audio-editor__panel"
 			>
 				{source === "file" ? (
-					<div className="field">
-						<label htmlFor={ids.input}>{t("admin.audio.pick")}</label>
-						<input
-							key={inputKey}
-							id={ids.input}
-							type="file"
-							accept="audio/*"
-							disabled={busy}
-							onChange={(event) => void pick(event)}
-						/>
+					<>
+						<div className="file-picker">
+							<input
+								key={inputKey}
+								id={ids.input}
+								type="file"
+								accept="audio/*"
+								disabled={busy}
+								onChange={(event) => void pick(event)}
+							/>
+							<label htmlFor={ids.input} className="button button--secondary">
+								<Icon name="upload" />
+								{t("admin.audio.pick")}
+							</label>
+						</div>
 						<FormError message={fileProblem} />
-					</div>
+					</>
 				) : (
 					<Recorder onTake={setTake} recorder={recorder} />
 				)}
