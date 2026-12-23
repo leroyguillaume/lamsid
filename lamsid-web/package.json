@@ -51,7 +51,7 @@
 	},
 	"overrides": {
 		"workbox-build": {
-			"glob": "14.0.9"
+			"glob": "15.0.10"
 		}
 	}
 }
