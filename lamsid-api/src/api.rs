@@ -10,6 +10,7 @@ pub mod error;
 pub mod extract;
 pub mod gamification;
 pub mod lessons;
+pub mod oidc;
 pub mod package;
 pub mod pagination;
 pub mod progress;
@@ -38,7 +39,7 @@ use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
 
-use crate::{mail::Mailer, storage::AudioStore};
+use crate::{mail::Mailer, oidc::OidcProvider, storage::AudioStore};
 
 /// Shared state handed to every handler.
 #[derive(Clone)]
@@ -46,6 +47,7 @@ pub struct AppState {
     pool: PgPool,
     audio: AudioStore,
     mailer: Mailer,
+    oidc: Option<OidcProvider>,
 }
 
 impl AppState {
@@ -55,7 +57,15 @@ impl AppState {
             pool,
             audio,
             mailer,
+            oidc: None,
         }
+    }
+
+    /// Lets users sign in with `provider`, beside their password.
+    #[must_use]
+    pub fn with_oidc(mut self, provider: OidcProvider) -> Self {
+        self.oidc = Some(provider);
+        self
     }
 }
 
@@ -70,7 +80,8 @@ pub const TAG_GAMIFICATION: &str = "Gamification";
 const TAGS: [(&str, &str); 7] = [
     (
         TAG_AUTHENTICATION,
-        "Sign up, verify the email, sign in and out. The session is the `lamsid_session` \
+        "Sign up, verify the email, sign in and out, with a password or with the \
+         OpenID Connect provider when the server is configured with one. The session is the `lamsid_session` \
          cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. \
          Until its email is verified, an account can only read itself, verify its email and \
          sign out: every other operation answers `403` `email_not_verified`.",
@@ -124,6 +135,7 @@ pub fn app(state: AppState) -> Router {
 
     ApiRouter::new()
         .merge(auth::routes())
+        .merge(oidc::routes())
         .merge(email_verification::routes())
         .merge(users::routes())
         .merge(courses::routes())
@@ -162,7 +174,8 @@ fn document(api: TransformOpenApi<'_>) -> TransformOpenApi<'_> {
                 location: ApiKeyLocation::Cookie,
                 name: extract::SESSION_COOKIE.to_owned(),
                 description: Some(
-                    "Set by `createUser` and `createSession`, cleared by `deleteCurrentSession`."
+                    "Set by `createUser`, `createSession` and `createOidcSession`, cleared by \
+                     `deleteCurrentSession`."
                         .to_owned(),
                 ),
                 extensions: [].into_iter().collect(),

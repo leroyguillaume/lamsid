@@ -14,6 +14,7 @@ use lamsid_api::{
     accounts::{new_session_token, upsert_super_admin},
     app,
     mail::Mailer,
+    oidc::OidcProvider,
     storage::AudioStore,
 };
 use serde_json::{Value, json};
@@ -84,6 +85,18 @@ impl Reply {
 impl TestApp {
     pub fn new(pool: PgPool) -> Self {
         Self::with_mailer(pool, Mailer::in_memory())
+    }
+
+    /// Lets users sign in with `provider` too.
+    pub fn with_oidc(pool: PgPool, provider: OidcProvider) -> Self {
+        let mut test_app = Self::new(pool);
+        test_app.router = app(AppState::new(
+            test_app.pool.clone(),
+            test_app.audio.clone(),
+            test_app.mailer.clone(),
+        )
+        .with_oidc(provider));
+        test_app
     }
 
     pub fn with_mailer(pool: PgPool, mailer: Mailer) -> Self {
