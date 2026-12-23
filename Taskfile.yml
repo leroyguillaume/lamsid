@@ -90,6 +90,12 @@ tasks:
     cmds:
       - scripts/e2e.sh {{.CLI_ARGS}}
 
+  release:
+    desc: Bump, commit and tag a release, then ask before pushing
+    interactive: true
+    cmds:
+      - scripts/release.sh {{.CLI_ARGS}}
+
   coverage:
     desc: Run the API and web tests and measure their coverage
     cmds:

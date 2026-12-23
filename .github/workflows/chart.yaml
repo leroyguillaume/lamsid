@@ -1,0 +1,64 @@
+# Publishes the Helm chart from its chart-X.Y.Z tag. The images it deploys come
+# from an application release, which release.yaml publishes first.
+name: chart
+
+on:
+  push:
+    tags:
+      - chart-*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Any run on main can write the build caches: a release restores none.
+cache-mode: none
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: check the tag against the repository
+        run: scripts/check-release-tag.sh "$GITHUB_REF_NAME"
+
+      - name: install the tools
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+          install_args: crane helm
+
+      - name: log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: publish the chart
+        id: publish
+        run: |
+          digest="$(scripts/publish-chart.sh ghcr.io/therealm-tech)"
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: attest the chart
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/therealm-tech/charts/lamsid
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true

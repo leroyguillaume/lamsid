@@ -80,6 +80,12 @@ repos:
         language: system
         files: ^mise\.toml$
         pass_filenames: false
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types:
+          - shell
       - id: trivy-dockerfile-api
         name: trivy config (API Dockerfile)
         entry: trivy config --exit-code 1 lamsid-api/Dockerfile

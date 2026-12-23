@@ -8,7 +8,7 @@ openapi_url="${OPENAPI_URL:-http://localhost:3200/openapi.json}"
 
 if [[ "${1:-}" != "--offline" ]]; then
 	curl --fail --silent --show-error "$openapi_url" |
-		node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>process.stdout.write(`${JSON.stringify(JSON.parse(s),null,"\t")}\n`))' \
+		node -e 'let s="";process.stdin.on("data",(c)=>s+=c).on("end",()=>process.stdout.write(JSON.stringify(JSON.parse(s),null,"\t")+"\n"))' \
 			>"$web_dir/src/api/openapi.json"
 fi
 

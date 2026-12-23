@@ -127,27 +127,20 @@ The sign-in page then offers "Continuer avec Keycloak". The users are those of
 
 ### Deployment on Kubernetes
 
-The Helm chart in [charts/lamsid/](charts/lamsid/) runs the API and the web app. You provide the
-rest:
+The Helm chart in [charts/lamsid/](charts/lamsid/) runs the API and the web app. It is published on
+GHCR, as are the images of both, for amd64 and arm64. You provide the rest:
 
 - PostgreSQL 18 or later, [with TLS](#tls-to-postgresql); `api.caCerts` takes its CA when it is
   private;
 - an S3 store;
-- an SMTP server;
-- both images: no registry holds them, so build them from their Dockerfiles and push them to one your
-  cluster pulls from.
+- an SMTP server.
 
 Put the credentials in a Secret of the release's namespace, here `lamsid`, with the entries
 `DATABASE_URL`, `SMTP_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and
 `LAMSID_SUPER_ADMIN_PASSWORD`, then write a `values.yaml`:
 
 ```yaml
-global:
-  image:
-    tag: <tag>
 api:
-  image:
-    repository: registry.example.org/lamsid-api
   database:
     existingSecret:
       name: lamsid
@@ -163,9 +156,6 @@ api:
     email: admin@example.org
     existingSecret:
       name: lamsid
-web:
-  image:
-    repository: registry.example.org/lamsid-web
 ingress:
   enabled: true
   hosts:
@@ -177,8 +167,29 @@ ingress:
 ```
 
 ```sh
-helm upgrade --install lamsid charts/lamsid --namespace lamsid --values values.yaml
+helm upgrade --install lamsid oci://ghcr.io/therealm-tech/charts/lamsid --version 0.1.0 --namespace lamsid --values values.yaml
 ```
+
+The chart deploys the images of the application release it was made for, its `appVersion`.
+
+The chart and the images are attested: [`gh`](https://cli.github.com) checks that this repository's
+CI built them, and from which commit.
+
+```sh
+gh attestation verify oci://ghcr.io/therealm-tech/charts/lamsid:0.1.0 --repo therealm-tech/lamsid
+```
+
+```sh
+gh attestation verify oci://ghcr.io/therealm-tech/lamsid-api:0.1.0 --repo therealm-tech/lamsid
+```
+
+```sh
+gh attestation verify oci://ghcr.io/therealm-tech/lamsid-web:0.1.0 --repo therealm-tech/lamsid
+```
+
+Each [release](https://github.com/therealm-tech/lamsid/releases) also carries, for each image, the
+list of what it contains (`.cdx.json`, a CycloneDX SBOM) and its attestation (`.sigstore.json`),
+which `gh attestation verify` reads with `--bundle` in place of GitHub's API.
 
 A Gateway API HTTPRoute can take the place of the Ingress. The [chart's README](charts/lamsid/README.md)
 lists every value, the OpenID Connect provider's included.
