@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import { fr } from "@/i18n/fr";
 import { alphabetCourse, darijaCourse, fatihaCourse } from "@/test/fixtures";
 import { installMicrophone, removeMicrophone } from "@/test/media";
 import { publish, renderApp, signedIn } from "@/test/render";
-import { fakeApi } from "@/test/server";
+import { fakeApi, server } from "@/test/server";
 
 afterEach(() => {
 	removeMicrophone();
@@ -202,6 +203,41 @@ describe("element audio", () => {
 		).not.toBeInTheDocument();
 		expect(fake.requests.some((r) => r.endsWith("/audio"))).toBe(false);
 	});
+
+	it.each([
+		[
+			"the API",
+			() => HttpResponse.json({ code: "payload_too_large" }, { status: 413 }),
+		],
+		[
+			"a proxy, without a problem body",
+			() =>
+				new HttpResponse("<html>413 Request Entity Too Large</html>", {
+					status: 413,
+					headers: { "Content-Type": "text/html" },
+				}),
+		],
+	])(
+		"says that the file is too large when %s refuses it",
+		async (_, refuse) => {
+			const { user } = openLesson(alphabetCourse);
+			server.use(http.put("*/api/v1/elements/:elementId/audio", refuse));
+			await user.click(
+				await screen.findByRole("button", {
+					name: `${fr.admin.edit} : Élément 1`,
+				}),
+			);
+
+			await user.upload(
+				screen.getByLabelText(fr.admin.audio.pick),
+				new File(["RIFF"], "alif.wav", { type: "audio/wav" }),
+			);
+
+			expect(
+				await screen.findByText(fr.problems.payload_too_large),
+			).toBeInTheDocument();
+		},
+	);
 
 	it("records the microphone, plays the take back, then sends it", async () => {
 		const microphone = installMicrophone();

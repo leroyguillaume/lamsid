@@ -174,6 +174,8 @@ progress, gamification), and the least role it requires as `x-required-role`.
   route, `PUT /v1/elements/{elementId}/audio`, as a `multipart/form-data` part of at most
   10 MiB, stored and served with the type it was sent with. Each upload is a new audio with a new
   id, so `GET /v1/audios/{audioId}` is immutable and cached as such.
+  nginx takes bodies above its 1 MiB default on that route alone, up to the API's limit on the
+  request; the web app words any `413` as a file too large, with or without the API's problem body.
 
 ## State and persistence
 

@@ -1,4 +1,4 @@
-import { api, call } from "@/api/client";
+import { ApiError, api, call } from "@/api/client";
 import type {
 	AssignableRole,
 	Audio,
@@ -192,7 +192,13 @@ export async function uploadAudio(
 			body: { file: "" },
 			bodySerializer: () => form,
 		}),
-	);
+	).catch((error: unknown) => {
+		// A proxy refusing the body answers `413` without the API's problem.
+		if (error instanceof ApiError && error.status === 413) {
+			throw new ApiError(413, "payload_too_large");
+		}
+		throw error;
+	});
 	logger.info("admin.audio_uploaded", {
 		elementId,
 		contentType: audio.contentType,

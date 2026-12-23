@@ -156,7 +156,7 @@ application's design in its
 | httpRoute.gateway.sectionName | string | `nil` | Listener of the Gateway to attach to. Unset → every listener that accepts the route. |
 | httpRoute.hostnames | list | `[]` | Host names matched, e.g. `- lamsid.example.com`. Empty → the Gateway listener's host names. |
 | ingress | object | See its keys below. | Ingress routing every path to the web Service. Put TLS in front of it: the session cookie is a credential, and browsers only install a Progressive Web App served over HTTPS. |
-| ingress.annotations | object | `{}` | Annotations of the Ingress, e.g. for cert-manager. A controller that limits the size of requests must accept audio uploads of 10 MiB. |
+| ingress.annotations | object | `{}` | Annotations of the Ingress, e.g. for cert-manager. A controller that limits the size of requests must accept the 10304 KiB of an audio upload: 10 MiB and its multipart envelope. |
 | ingress.className | string | `nil` | IngressClass of the Ingress. Unset → the cluster's default class. |
 | ingress.enabled | bool | `false` | Create the Ingress. |
 | ingress.hosts | list | `[]` | Host names served, e.g. `- lamsid.example.com`. Empty → every host. |

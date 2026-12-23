@@ -12,6 +12,10 @@ server {
     # included, into the logs.
     add_header Referrer-Policy no-referrer always;
 
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
     location = /healthz {
         access_log off;
         default_type text/plain;
@@ -28,9 +32,15 @@ server {
 
     location /api/ {
         proxy_pass http://${API_HOST}/;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # The one route taking more than nginx's default 1 MiB. The limit is the
+    # API's: an audio of 10 MiB and 64 KiB of multipart envelope.
+    location ~ ^/api/v1/elements/[^/]+/audio$ {
+        client_max_body_size 10304k;
+        # A regex location takes no URI in proxy_pass: the prefix is stripped here.
+        rewrite ^/api(/.*)$ $1 break;
+        proxy_pass http://${API_HOST};
     }
 
     location /assets/ {
