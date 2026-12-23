@@ -276,7 +276,7 @@ ingress:
   enabled: false
   # -- (string) IngressClass of the Ingress. Unset → the cluster's default class.
   className: ~
-  # -- (object) Annotations of the Ingress, e.g. for cert-manager. A controller that limits the size of requests must accept audio uploads of 10 MiB.
+  # -- (object) Annotations of the Ingress, e.g. for cert-manager. A controller that limits the size of requests must accept the 10304 KiB of an audio upload: 10 MiB and its multipart envelope.
   annotations: {}
   # -- (list) Host names served, e.g. `- lamsid.example.com`. Empty → every host.
   hosts: []

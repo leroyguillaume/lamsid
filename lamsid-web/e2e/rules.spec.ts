@@ -7,6 +7,8 @@ import { verificationCode } from "./support/mailbox";
 
 // The domain rules the journeys do not walk through, checked on the running stack.
 
+const AUDIO_MAX_BYTES = 10 * 1024 * 1024;
+
 let admin: Api;
 
 test.beforeAll(async () => {
@@ -245,19 +247,41 @@ test.describe("content", () => {
 		});
 		expect(refused.status()).toBe(415);
 
-		const tooLarge = await admin.context.put(
-			`v1/elements/${element.id}/audio`,
-			{
+		const upload = (size: number) =>
+			admin.context.put(`v1/elements/${element.id}/audio`, {
 				multipart: {
 					file: {
 						name: "long.wav",
 						mimeType: "audio/wav",
-						buffer: Buffer.alloc(10 * 1024 * 1024 + 1),
+						buffer: Buffer.alloc(size, 1),
 					},
 				},
-			},
-		);
+			});
+		const largest = await json<{ id: string }>(upload(AUDIO_MAX_BYTES));
+		const largestServed = await admin.context.get(`v1/audios/${largest.id}`);
+		expect(
+			Buffer.compare(
+				await largestServed.body(),
+				Buffer.alloc(AUDIO_MAX_BYTES, 1),
+			),
+		).toBe(0);
+
+		const tooLarge = await upload(AUDIO_MAX_BYTES + 1);
 		expect(tooLarge.status()).toBe(413);
+		expect((await tooLarge.json()).code).toBe("payload_too_large");
+
+		// Past the envelope's margin, nginx answers, without a problem body.
+		const refusedByProxy = await upload(AUDIO_MAX_BYTES + 1024 * 1024);
+		expect(refusedByProxy.status()).toBe(413);
+		expect(refusedByProxy.headers()["content-type"]).toBe("text/html");
+	});
+
+	test("only the audio route takes more than 1 MiB", async () => {
+		const refused = await admin.context.post("v1/courses", {
+			data: { title: "a".repeat(1024 * 1024) },
+		});
+		expect(refused.status()).toBe(413);
+		expect(refused.headers()["content-type"]).toBe("text/html");
 	});
 });
 
