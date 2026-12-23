@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { OfflineError } from "@/api/client";
 import type { SectionOutline } from "@/api/types";
 import { ArabicText } from "@/components/ArabicText";
 import { Icon } from "@/components/Icon";
@@ -109,7 +110,9 @@ export function CoursePage() {
 	const { courseId = "" } = useParams();
 	const progress = useCourseProgress(courseId);
 	const { online } = useOffline();
+	const navigate = useNavigate();
 	const [enrolling, setEnrolling] = useState(false);
+	const [enrollError, setEnrollError] = useState<string>();
 
 	if (progress.status === "loading") {
 		return <Loading />;
@@ -135,16 +138,26 @@ export function CoursePage() {
 	const passedCount = sections.filter((s) => s.passed).length;
 	const firstLocked = sections.findIndex((s) => !s.unlocked);
 
+	const firstLesson = course.sections[0]?.lessons[0];
+
 	const start = async () => {
 		setEnrolling(true);
+		setEnrollError(undefined);
 		try {
 			await enroll(course.id);
-			progress.reload();
+			if (firstLesson) {
+				await navigate(`/lessons/${firstLesson.id}`);
+			} else {
+				progress.reload();
+			}
 		} catch (error) {
 			logger.warn("course.enroll_failed", {
 				courseId: course.id,
 				reason: String(error),
 			});
+			setEnrollError(
+				t(error instanceof OfflineError ? "errors.offline" : "errors.server"),
+			);
 		} finally {
 			setEnrolling(false);
 		}
@@ -173,14 +186,21 @@ export function CoursePage() {
 						</span>
 					</div>
 				) : (
-					<button
-						type="button"
-						className="button button--primary button--block"
-						disabled={!online || enrolling}
-						onClick={() => void start()}
-					>
-						{t("course.enroll")}
-					</button>
+					<>
+						<button
+							type="button"
+							className="button button--primary button--block"
+							disabled={!online || enrolling}
+							onClick={() => void start()}
+						>
+							{t("course.enroll")}
+						</button>
+						{enrollError ? (
+							<p className="form__error" role="alert">
+								{enrollError}
+							</p>
+						) : null}
+					</>
 				)}
 				<OfflineControl course={course} />
 			</header>

@@ -1,10 +1,11 @@
 import { screen, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { fr } from "@/i18n/fr";
 import { writeStoredUser } from "@/session/storedUser";
 import { alphabetCourse } from "@/test/fixtures";
 import { publish, renderApp, signedIn } from "@/test/render";
-import { fakeApi } from "@/test/server";
+import { fakeApi, server } from "@/test/server";
 
 function sectionItem(title: string): HTMLElement {
 	return screen
@@ -76,7 +77,7 @@ describe("course page", () => {
 		).toBeInTheDocument();
 	});
 
-	it("enrolls the learner", async () => {
+	it("enrolls the learner and opens the first lesson", async () => {
 		const fake = fakeApi();
 		signedIn(fake);
 		const course = alphabetCourse();
@@ -87,9 +88,60 @@ describe("course page", () => {
 			await screen.findByRole("button", { name: fr.course.enroll }),
 		);
 
-		expect(await screen.findByText("0 / 3 sections")).toBeInTheDocument();
+		expect(
+			await screen.findByRole("heading", { level: 1, name: "Alif" }),
+		).toBeInTheDocument();
 		expect(fake.enrollments.has(course.course.id)).toBe(true);
 	});
+
+	it("stays on the course, now started, when its first section has no lesson", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		for (const section of course.sections) {
+			section.lessons = [];
+		}
+		publish(fake, course);
+		const { user } = renderApp(`/courses/${course.course.id}`);
+
+		await user.click(
+			await screen.findByRole("button", { name: fr.course.enroll }),
+		);
+
+		expect(await screen.findByText("0 / 3 sections")).toBeInTheDocument();
+	});
+
+	it.each([
+		{
+			failure: "the server fails",
+			respond: () => new HttpResponse(null, { status: 500 }),
+			message: fr.errors.server,
+		},
+		{
+			failure: "the network drops",
+			respond: () => HttpResponse.error(),
+			message: fr.errors.offline,
+		},
+	])(
+		"says why the course did not start when $failure",
+		async ({ respond, message }) => {
+			const fake = fakeApi();
+			signedIn(fake);
+			const course = alphabetCourse();
+			publish(fake, course);
+			server.use(http.put("*/api/v1/users/me/enrollments/:courseId", respond));
+			const { user } = renderApp(`/courses/${course.course.id}`);
+
+			await user.click(
+				await screen.findByRole("button", { name: fr.course.enroll }),
+			);
+
+			expect(await screen.findByRole("alert")).toHaveTextContent(message);
+			expect(
+				screen.getByRole("button", { name: fr.course.enroll }),
+			).toBeEnabled();
+		},
+	);
 
 	it("downloads the course, then says when an update is available", async () => {
 		const fake = fakeApi();

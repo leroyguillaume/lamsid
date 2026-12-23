@@ -29,8 +29,6 @@ test("a learner fails a quiz, passes it, and moves on to the next section", asyn
 
 	await courseCard(page, course.title).click();
 	await expect(page.getByRole("heading", { name: course.title })).toBeVisible();
-	await page.getByRole("button", { name: "Commencer ce cours" }).click();
-	await expect(page.getByText("0 / 2 sections")).toBeVisible();
 	await expect(
 		page.getByText("Réussis le quiz de la section 1 (80 %)"),
 	).toBeVisible();
@@ -38,7 +36,7 @@ test("a learner fails a quiz, passes it, and moves on to the next section", asyn
 		page.getByRole("link", { name: second.lessonTitle }),
 	).toHaveCount(0);
 
-	await page.getByRole("link", { name: first.lessonTitle }).click();
+	await page.getByRole("button", { name: "Commencer ce cours" }).click();
 	await expect(
 		page.getByRole("heading", { name: first.lessonTitle }),
 	).toBeVisible();
