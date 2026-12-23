@@ -21,6 +21,7 @@ repos:
       - path: github-issue-conventions
       - path: github-pr-conventions
       - path: github-repo-settings
+      - path: helm-conventions
       - path: logging-conventions
       - path: logo-conventions
       - path: mise-conventions

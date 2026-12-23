@@ -1,0 +1,194 @@
+{{- $c := include "lamsid.values" (dict "root" . "component" "api") | fromYaml }}
+{{- include "lamsid.api.caCertsValidate" . }}
+{{- $caCerts := include "lamsid.api.caCertsEnabled" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lamsid.componentName" (dict "root" . "component" "api") }}
+  labels:
+    {{- include "lamsid.labels" (dict "root" . "component" "api") | nindent 4 }}
+spec:
+  replicas: {{ $c.replicaCount }}
+  revisionHistoryLimit: {{ $c.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "lamsid.selectorLabels" (dict "root" . "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      {{- $annotations := dict }}
+      {{- if not $c.database.existingSecret.name }}
+      {{- $_ := set $annotations "checksum/database" (include (print $.Template.BasePath "/api/secret/database.yaml") . | sha256sum) }}
+      {{- end }}
+      {{- if include "lamsid.api.s3GenerateSecret" . }}
+      {{- $_ := set $annotations "checksum/s3" (include (print $.Template.BasePath "/api/secret/s3.yaml") . | sha256sum) }}
+      {{- end }}
+      {{- if not $c.mail.existingSecret.name }}
+      {{- $_ := set $annotations "checksum/mail" (include (print $.Template.BasePath "/api/secret/mail.yaml") . | sha256sum) }}
+      {{- end }}
+      {{- if include "lamsid.api.superAdminGenerateSecret" . }}
+      {{- $_ := set $annotations "checksum/super-admin" (include (print $.Template.BasePath "/api/secret/super-admin.yaml") . | sha256sum) }}
+      {{- end }}
+      {{- if include "lamsid.api.oidcGenerateSecret" . }}
+      {{- $_ := set $annotations "checksum/oidc" (include (print $.Template.BasePath "/api/secret/oidc.yaml") . | sha256sum) }}
+      {{- end }}
+      {{- if include "lamsid.api.caCertsGenerateSecret" . }}
+      {{- $_ := set $annotations "checksum/ca-certs" (include (print $.Template.BasePath "/api/secret/ca-certs.yaml") . | sha256sum) }}
+      {{- end }}
+      {{- with merge $annotations ($c.podAnnotations | default dict) }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "lamsid.selectorLabels" (dict "root" . "component" "api") | nindent 8 }}
+        {{- with $c.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "lamsid.serviceAccountName" (dict "root" . "component" "api" "values" $c) }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $c.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $c.podSecurityContext | nindent 8 }}
+      containers:
+        - name: api
+          image: {{ include "lamsid.image" (dict "root" . "values" $c) }}
+          imagePullPolicy: {{ $c.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: BIND_ADDR
+              value: "0.0.0.0:3000"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lamsid.api.secretName" (dict "root" . "existing" $c.database.existingSecret "suffix" "database") }}
+                  key: {{ include "lamsid.api.secretKey" (dict "existing" $c.database.existingSecret "generated" "DATABASE_URL") }}
+            - name: DB_MAX_CONNECTIONS
+              value: {{ $c.database.maxConnections | quote }}
+            - name: S3_BUCKET
+              value: {{ $c.s3.bucket | quote }}
+            - name: AWS_REGION
+              value: {{ $c.s3.region | quote }}
+            {{- with $c.s3.endpointUrl }}
+            - name: AWS_ENDPOINT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if or $c.s3.existingSecret.name (include "lamsid.api.s3GenerateSecret" .) }}
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lamsid.api.secretName" (dict "root" . "existing" $c.s3.existingSecret "suffix" "s3") }}
+                  key: {{ empty $c.s3.existingSecret.name | not | ternary $c.s3.existingSecret.accessKeyIdKey "AWS_ACCESS_KEY_ID" }}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lamsid.api.secretName" (dict "root" . "existing" $c.s3.existingSecret "suffix" "s3") }}
+                  key: {{ empty $c.s3.existingSecret.name | not | ternary $c.s3.existingSecret.secretAccessKeyKey "AWS_SECRET_ACCESS_KEY" }}
+            {{- end }}
+            - name: SMTP_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lamsid.api.secretName" (dict "root" . "existing" $c.mail.existingSecret "suffix" "mail") }}
+                  key: {{ include "lamsid.api.secretKey" (dict "existing" $c.mail.existingSecret "generated" "SMTP_URL") }}
+            - name: MAIL_FROM
+              value: {{ required "api.mail.from is required" $c.mail.from | quote }}
+            {{- if $c.superAdmin.email }}
+            - name: LAMSID_SUPER_ADMIN_EMAIL
+              value: {{ $c.superAdmin.email | quote }}
+            - name: LAMSID_SUPER_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lamsid.api.secretName" (dict "root" . "existing" $c.superAdmin.existingSecret "suffix" "super-admin") }}
+                  key: {{ include "lamsid.api.secretKey" (dict "existing" $c.superAdmin.existingSecret "generated" "LAMSID_SUPER_ADMIN_PASSWORD") }}
+            {{- end }}
+            {{- if $c.oidc.enabled }}
+            - name: OIDC_ISSUER_URL
+              value: {{ required "api.oidc.issuerUrl is required when api.oidc.enabled is true" $c.oidc.issuerUrl | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ required "api.oidc.clientId is required when api.oidc.enabled is true" $c.oidc.clientId | quote }}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lamsid.api.secretName" (dict "root" . "existing" $c.oidc.existingSecret "suffix" "oidc") }}
+                  key: {{ include "lamsid.api.secretKey" (dict "existing" $c.oidc.existingSecret "generated" "OIDC_CLIENT_SECRET") }}
+            - name: OIDC_REDIRECT_URL
+              value: {{ required "api.oidc.redirectUrl is required when api.oidc.enabled is true" $c.oidc.redirectUrl | quote }}
+            - name: OIDC_PROVIDER_NAME
+              value: {{ required "api.oidc.providerName is required when api.oidc.enabled is true" $c.oidc.providerName | quote }}
+            {{- end }}
+            - name: LOG_FILTER
+              value: {{ $c.log.filter | quote }}
+            - name: LOG_FORMAT
+              value: {{ $c.log.format | quote }}
+            {{- if $caCerts }}
+            {{- /* Setting either variable replaces the default lookup of the public roots: SSL_CERT_DIR brings the image's back. */}}
+            - name: SSL_CERT_FILE
+              value: {{ include "lamsid.api.caCertsPath" . }}
+            - name: SSL_CERT_DIR
+              value: /etc/ssl/certs
+            {{- end }}
+            {{- with $c.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            {{- toYaml $c.startupProbe | nindent 12 }}
+          livenessProbe:
+            {{- toYaml $c.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml $c.readinessProbe | nindent 12 }}
+          {{- with $c.shutdownDelaySeconds }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ . }}
+          {{- end }}
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $c.securityContext | nindent 12 }}
+          {{- if or $caCerts $c.extraVolumeMounts }}
+          volumeMounts:
+            {{- if $caCerts }}
+            - name: ca-certs
+              mountPath: {{ include "lamsid.api.caCertsPath" . }}
+              subPath: {{ include "lamsid.api.caCertsKey" . }}
+              readOnly: true
+            {{- end }}
+            {{- with $c.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+      {{- if or $caCerts $c.extraVolumes }}
+      volumes:
+        {{- if $caCerts }}
+        - name: ca-certs
+          {{- if include "lamsid.api.caCertsFromConfigMap" . }}
+          configMap:
+            name: {{ include "lamsid.api.caCertsSecretName" . }}
+          {{- else }}
+          secret:
+            secretName: {{ include "lamsid.api.caCertsSecretName" . }}
+          {{- end }}
+        {{- end }}
+        {{- with $c.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      {{- with $c.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $c.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $c.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

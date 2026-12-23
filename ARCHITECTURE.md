@@ -5,8 +5,8 @@
 Lamsid is a Progressive Web App backed by a JSON API, a PostgreSQL database, S3-compatible
 object storage and an SMTP server; it can sign users in with an OpenID Connect provider. The browser loads the static web app from nginx, which also forwards `/api/` to
 the API; the API is the only component that talks to the database. The whole stack runs from
-[docker-compose.yaml](docker-compose.yaml); commands to build and run it are in the
-[README](README.md#getting-started).
+[docker-compose.yaml](docker-compose.yaml), and the two images on Kubernetes from the Helm chart in
+[charts/lamsid/](charts/lamsid/); the commands are in the [README](README.md#getting-started).
 
 ```mermaid
 flowchart LR
@@ -372,6 +372,12 @@ for a user, back to draft.
 - **The mailer is an SMTP client, configured by a URL.** Any provider speaks SMTP, so none is
   wired in, and the stack swaps it for Mailpit. The integration tests use `lettre`'s in-memory
   transport, from which they read the codes sent.
+- **The Helm chart deploys the two images, and no store.** The database and the audio files outlive any
+  release of the app, and a cluster has its own way to run and back them up, so the chart takes a
+  connection to each. Every credential can come from a Secret the chart did not create.
+- **On Kubernetes, only readiness follows the database.** `/healthz` fails with it, which takes the
+  API's pods out of their Service; the liveness probe asks for `/docs`, since restarting the pods would
+  not bring the database back.
 - **The logo is the source of every icon.** The SVG is the logo's only file; the favicon and the
   PNG icons, maskable and Apple touch icons included, are rendered from it at build time, so no
   raster is committed and none can drift from it.
@@ -416,4 +422,4 @@ for a user, back to draft.
 - There is no password reset, and an account's email never changes.
 - There is one OpenID Connect provider at most. It must put the email in the ID token: the UserInfo
   endpoint is not read. Signing out of Lamsid leaves the provider's session open.
-- The stack runs from Docker Compose only: there is no other deployment target.
+- The API connects to PostgreSQL without TLS: a server that requires it refuses the connection.

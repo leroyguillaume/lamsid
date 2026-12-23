@@ -1,0 +1,29 @@
+# {{ template "chart.name" . }}
+
+{{ template "chart.versionBadge" . }}{{ template "chart.typeBadge" . }}{{ template "chart.appVersionBadge" . }}
+
+{{ template "chart.description" . }}
+
+The chart runs the API and the web app as two Deployments, each with its own Service and
+ServiceAccount, and routes traffic to the web app through an optional Ingress or Gateway API
+HTTPRoute. PostgreSQL, the S3 store and the SMTP server are not part of it.
+
+The install commands are in the
+[Lamsid README](https://github.com/therealm-tech/lamsid#deployment-on-kubernetes), and the
+application's design in its
+[ARCHITECTURE.md](https://github.com/therealm-tech/lamsid/blob/main/ARCHITECTURE.md).
+
+## Configuration
+
+- `api.database`, `api.mail.from` and `api.mail`'s SMTP URL are required. Each secret comes either
+  inline, stored in a Secret the chart generates, or from a Secret you manage
+  (`existingSecret.name`, and its key when the entry is named differently).
+- The pods roll when a Secret the chart generates changes. After a change to one you manage, restart
+  the API yourself: it reads its configuration once, at start-up.
+- Values under `global` apply to both components. Each can be overridden for one component by
+  setting the same key under `api` or `web`, e.g. `api.replicaCount`; a list replaces the global one.
+- Both containers run as UID 65532 with a read-only root filesystem. The web app mounts an
+  `emptyDir` volume on `/tmp`, where its entrypoint renders the nginx server block and nginx keeps
+  its pid and temporary files.
+
+{{ template "chart.valuesSection" . }}

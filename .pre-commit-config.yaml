@@ -12,8 +12,9 @@ repos:
         args:
           - --allow-multiple-documents
         # Compose's !reset and !override tags are unknown to its loader;
-        # yamllint still checks the file.
-        exclude: ^lamsid-web/e2e/docker-compose\.yaml$
+        # yamllint still checks the file. A Helm template is no YAML until
+        # it is rendered.
+        exclude: ^(lamsid-web/e2e/docker-compose\.yaml$|charts/[^/]+/templates/)
       - id: check-toml
       - id: check-json
         # tsconfig files are JSONC (comments, trailing commas).
@@ -29,6 +30,7 @@ repos:
       - id: yamllint
         args:
           - --strict
+        exclude: ^charts/[^/]+/templates/
 
   - repo: https://github.com/hadolint/hadolint
     rev: 705243a7125060530cad1a88f8b04c39934a8345  # frozen: v2.17.0
@@ -90,6 +92,24 @@ repos:
         language: system
         pass_filenames: false
         files: ^lamsid-web/Dockerfile$
+      - id: helm-docs
+        name: helm-docs
+        entry: helm-docs --chart-search-root charts
+        language: system
+        files: ^charts/
+        pass_filenames: false
+      - id: helm-lint
+        name: helm lint
+        entry: helm lint --strict --values charts/lamsid/values-lint.yaml charts/lamsid
+        language: system
+        files: ^charts/lamsid/
+        pass_filenames: false
+      - id: trivy-chart
+        name: trivy config (chart)
+        entry: trivy config --exit-code 1 --config-data .trivy --helm-values charts/lamsid/values-lint.yaml charts/lamsid
+        language: system
+        files: ^(charts/lamsid/|\.trivy/|\.trivyignore$)
+        pass_filenames: false
       - id: cargo-fmt
         name: cargo fmt
         entry: cargo fmt --all
