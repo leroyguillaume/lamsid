@@ -34,10 +34,13 @@ pub enum ProblemCode {
     ValidationFailed,
     VerificationCodeInvalid,
     VerificationCodeExpired,
+    OidcSignInExpired,
+    OidcEmailMissing,
     TooManyRequests,
     InternalError,
     NotImplemented,
     EmailDeliveryFailed,
+    OidcProviderFailed,
 }
 
 impl ProblemCode {
@@ -57,11 +60,13 @@ impl ProblemCode {
             Self::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Self::ValidationFailed
             | Self::VerificationCodeInvalid
-            | Self::VerificationCodeExpired => StatusCode::UNPROCESSABLE_ENTITY,
+            | Self::VerificationCodeExpired
+            | Self::OidcSignInExpired
+            | Self::OidcEmailMissing => StatusCode::UNPROCESSABLE_ENTITY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
             Self::NotImplemented => StatusCode::NOT_IMPLEMENTED,
-            Self::EmailDeliveryFailed => StatusCode::BAD_GATEWAY,
+            Self::EmailDeliveryFailed | Self::OidcProviderFailed => StatusCode::BAD_GATEWAY,
         }
     }
 }

@@ -1,6 +1,7 @@
 use std::net::SocketAddr;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use url::Url;
 
 #[derive(Parser)]
 #[command(version, about = "Lamsid HTTP API")]
@@ -56,6 +57,51 @@ pub struct ServeArgs {
 
     #[command(flatten)]
     pub mail: MailArgs,
+
+    #[command(flatten)]
+    pub oidc: OidcArgs,
+}
+
+/// The `OpenID` Connect provider users can sign in with, beside their
+/// password. All five go together; without them, there is none.
+#[derive(Args)]
+pub struct OidcArgs {
+    /// Issuer of the `OpenID` Connect provider, exactly as its discovery
+    /// document names it; browsers and the API reach it at this one URL
+    #[arg(
+        long,
+        env = "OIDC_ISSUER_URL",
+        requires_all = [
+            "oidc_client_id",
+            "oidc_client_secret",
+            "oidc_redirect_url",
+            "oidc_provider_name",
+        ]
+    )]
+    pub oidc_issuer_url: Option<String>,
+
+    /// Client id registered at the provider
+    #[arg(long, env = "OIDC_CLIENT_ID", requires = "oidc_issuer_url")]
+    pub oidc_client_id: Option<String>,
+
+    /// Client secret registered at the provider
+    #[arg(
+        long,
+        env = "OIDC_CLIENT_SECRET",
+        hide_env_values = true,
+        requires = "oidc_issuer_url"
+    )]
+    pub oidc_client_secret: Option<String>,
+
+    /// `/oidc/callback` on the web app's origin, such as
+    /// `https://lamsid.example.org/oidc/callback`, registered at the provider
+    /// as a redirect URI
+    #[arg(long, env = "OIDC_REDIRECT_URL", requires = "oidc_issuer_url")]
+    pub oidc_redirect_url: Option<Url>,
+
+    /// Name of the provider on the sign-in button
+    #[arg(long, env = "OIDC_PROVIDER_NAME", requires = "oidc_issuer_url")]
+    pub oidc_provider_name: Option<String>,
 }
 
 /// The SMTP server that sends the email verification codes.
@@ -135,4 +181,27 @@ pub struct HealthcheckArgs {
 
 fn default_bind_addr() -> SocketAddr {
     SocketAddr::from(([0, 0, 0, 0], 3000))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PARTIAL: [&str; 4] = [
+        "lamsid-api",
+        "serve",
+        "--oidc-issuer-url=https://id.example.org",
+        "--oidc-client-id=lamsid",
+    ];
+
+    #[test]
+    fn refuses_a_partial_oidc_configuration() {
+        let error = Cli::try_parse_from(PARTIAL).err().unwrap();
+
+        assert_eq!(
+            error.kind(),
+            clap::error::ErrorKind::MissingRequiredArgument
+        );
+        assert!(error.to_string().contains("--oidc-client-secret"));
+    }
 }

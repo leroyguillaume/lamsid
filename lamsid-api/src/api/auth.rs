@@ -179,12 +179,12 @@ async fn create_session(
 ) -> Result<WithCookie<Created<SessionResponse>>, AppError> {
     let email = normalize_email(&body.email);
     let mut tx = state.pool.begin().await?;
-    let account: Option<(uuid::Uuid, String)> =
+    let account: Option<(uuid::Uuid, Option<String>)> =
         sqlx::query_as("SELECT id, password_hash FROM users WHERE email = $1")
             .bind(&email)
             .fetch_optional(&mut *tx)
             .await?;
-    let (user_id, stored) = account.map_or((None, None), |(id, hash)| (Some(id), Some(hash)));
+    let (user_id, stored) = account.map_or((None, None), |(id, hash)| (Some(id), hash));
     let check = check_password(body.password.clone(), stored).await?;
     let Some(user_id) = user_id.filter(|_| check != PasswordCheck::Wrong) else {
         tracing::debug!("sign-in refused");

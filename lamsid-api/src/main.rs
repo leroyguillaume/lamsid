@@ -6,6 +6,7 @@ use lamsid_api::{
     AppState,
     config::{Cli, Command, HealthcheckArgs, LogFormat, ServeArgs},
     mail::Mailer,
+    oidc::OidcProvider,
     storage::{self, AudioStore},
 };
 use sqlx::postgres::PgPoolOptions;
@@ -60,7 +61,13 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let audio = AudioStore::s3(&args.storage)?;
     let mailer = Mailer::smtp(&args.mail).await?;
 
-    let app = lamsid_api::app(AppState::new(pool.clone(), audio, mailer));
+    let mut state = AppState::new(pool.clone(), audio, mailer);
+    if let Some(provider) = OidcProvider::from_args(&args.oidc)? {
+        provider.probe().await;
+        state = state.with_oidc(provider);
+    }
+
+    let app = lamsid_api::app(state);
     let listener = TcpListener::bind(args.bind_addr)
         .await
         .with_context(|| format!("failed to bind {}", args.bind_addr))?;

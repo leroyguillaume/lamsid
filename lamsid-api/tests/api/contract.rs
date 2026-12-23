@@ -88,6 +88,9 @@ const OPERATIONS: &[(&str, &str, Option<&str>)] = &[
     ("get", "/v1/users/me", Some("user")),
     ("post", "/v1/sessions", None),
     ("delete", "/v1/sessions/current", None),
+    ("get", "/v1/sign-in-options", None),
+    ("post", "/v1/oidc-sign-ins", None),
+    ("post", "/v1/oidc-sessions", None),
     (
         "post",
         "/v1/users/me/email-verification-codes",

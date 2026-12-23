@@ -28,6 +28,10 @@ export interface FakeApi {
 	enrollments: Map<string, { enrolledAt: string; completedAt: string | null }>;
 	attempts: Map<string, QuizAttempt & { xp: number; recordedAt: string }>;
 	awarded: Map<Badge, string>;
+	/** The OpenID Connect provider the server is configured with, if any. */
+	oidcProvider: string | undefined;
+	/** The problem the next sign-in with the provider answers, if any. */
+	nextOidcProblem: ProblemCode | undefined;
 	/** Every request the fake answered, as `METHOD /path`. */
 	requests: string[];
 	/** How many verification codes went out, at sign-up and on request. */
@@ -35,6 +39,9 @@ export interface FakeApi {
 	/** The problem the next request for a verification code answers, if any. */
 	nextCodeProblem: ProblemCode | undefined;
 }
+
+/** Where the fake sends the browser to sign in. */
+export const AUTHORIZATION_URL = "https://id.example.org/authorize?state=s1";
 
 /** The code every verification email of the fake carries. */
 export const VERIFICATION_CODE = "246810";
@@ -47,6 +54,8 @@ export function createFakeApi(): FakeApi {
 		enrollments: new Map(),
 		attempts: new Map(),
 		awarded: new Map(),
+		oidcProvider: undefined,
+		nextOidcProblem: undefined,
 		requests: [],
 		codesSent: 0,
 		nextCodeProblem: undefined,
@@ -335,6 +344,40 @@ export function handlers(fake: FakeApi) {
 			fake.session = account.user;
 			const session: Schemas["SessionResponse"] = {
 				user: account.user,
+				expiresAt: "2027-01-12T00:00:00Z",
+			};
+			return HttpResponse.json(session, { status: 201 });
+		}),
+		http.get(`${API}/sign-in-options`, ({ request }) => {
+			guard(request);
+			const body: Schemas["SignInOptionsResponse"] = {
+				oidc: fake.oidcProvider ? { providerName: fake.oidcProvider } : null,
+			};
+			return HttpResponse.json(body);
+		}),
+		http.post(`${API}/oidc-sign-ins`, ({ request }) => {
+			guard(request);
+			if (fake.nextOidcProblem) {
+				return problem(502, fake.nextOidcProblem);
+			}
+			const body: Schemas["OidcSignInResponse"] = {
+				authorizationUrl: AUTHORIZATION_URL,
+			};
+			return HttpResponse.json(body);
+		}),
+		http.post(`${API}/oidc-sessions`, async ({ request }) => {
+			guard(request);
+			const body =
+				(await request.json()) as Schemas["CreateOidcSessionRequest"];
+			if (fake.nextOidcProblem) {
+				return problem(422, fake.nextOidcProblem);
+			}
+			if (body.code !== "c1" || body.state !== "s1") {
+				return problem(422, "oidc_sign_in_expired");
+			}
+			fake.session = addUser(fake, "amine@example.org", "");
+			const session: Schemas["SessionResponse"] = {
+				user: fake.session,
 				expiresAt: "2027-01-12T00:00:00Z",
 			};
 			return HttpResponse.json(session, { status: 201 });

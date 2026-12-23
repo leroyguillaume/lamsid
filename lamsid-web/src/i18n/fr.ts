@@ -41,6 +41,12 @@ export const fr = {
 		invalidCredentials: "E-mail ou mot de passe incorrect.",
 		emailTaken: "Cet e-mail a déjà un compte. Connecte-toi plutôt.",
 		invalid: "E-mail invalide, ou mot de passe de moins de 8 caractères.",
+		oidc: {
+			continue: "Continuer avec {{provider}}",
+			cancelled: "Connexion annulée.",
+			emailTaken:
+				"Un compte utilise déjà cet e-mail. Connecte-toi avec ton mot de passe.",
+		},
 	},
 	verifyEmail: {
 		title: "Vérifie ton e-mail",
@@ -223,6 +229,10 @@ export const fr = {
 		internal_error: "Erreur du serveur. Réessaie plus tard.",
 		not_implemented: "Le serveur ne propose pas cette action.",
 		email_delivery_failed: "L'e-mail n'est pas parti. Réessaie plus tard.",
+		oidc_sign_in_expired: "Connexion expirée. Réessaie.",
+		oidc_email_missing: "Ce compte n'a pas transmis d'e-mail valide.",
+		oidc_provider_failed:
+			"Connexion impossible pour l'instant. Réessaie plus tard.",
 	},
 	admin: {
 		title: "Administration",

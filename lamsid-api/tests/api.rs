@@ -15,3 +15,7 @@ mod contract;
 mod email_verification;
 #[path = "api/learning.rs"]
 mod learning;
+#[path = "api/oidc.rs"]
+mod oidc;
+#[path = "api/oidc_provider.rs"]
+mod oidc_provider;
