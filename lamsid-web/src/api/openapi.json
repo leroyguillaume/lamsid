@@ -426,6 +426,200 @@
 				}
 			}
 		},
+		"/v1/sign-in-options": {
+			"get": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Get the ways to sign in",
+				"description": "What the server offers beside an email and a password.",
+				"operationId": "getSignInOptions",
+				"responses": {
+					"200": {
+						"description": "",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignInOptionsResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/oidc-sign-ins": {
+			"post": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Start a sign-in with the OpenID Connect provider",
+				"description": "Returns the provider's page to send the browser to, valid 10 minutes, and sets the `lamsid_oidc_state` cookie, which `createOidcSession` needs. The provider sends the browser back to `/oidc/callback` on the web app.",
+				"operationId": "createOidcSignIn",
+				"responses": {
+					"200": {
+						"description": "",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OidcSignInResponse"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The server has no provider (`not_found`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "The provider does not answer (`oidc_provider_failed`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/oidc-sessions": {
+			"post": {
+				"tags": [
+					"Authentication"
+				],
+				"summary": "Sign in with the OpenID Connect provider",
+				"description": "Opens a session from what the provider answered: the response sets the session cookie. The first time, it creates a `user` account, or joins the one with the same email when both the provider and Lamsid verified that email. An account created from an email the provider did not verify is sent a verification code. `Location` is `/v1/sessions/current`.",
+				"operationId": "createOidcSession",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateOidcSessionRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Created.",
+						"headers": {
+							"Location": {
+								"description": "Path of the new resource under the API root, such as `/v1/courses/{courseId}`.",
+								"style": "simple",
+								"required": true,
+								"schema": {
+									"type": "string"
+								}
+							},
+							"Set-Cookie": {
+								"description": "`lamsid_session`: the new session",
+								"style": "simple",
+								"required": true,
+								"schema": {
+									"type": "string"
+								}
+							}
+						},
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "The body is not JSON (`malformed_request`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The server has no provider (`not_found`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "An account has this email and cannot be joined (`email_taken`): one side did not verify it, or the account is already tied to another identity of the provider.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "The body is not `application/json` (`unsupported_media_type`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "The sign-in is unknown to this browser, expired or already used (`oidc_sign_in_expired`); or it is the first one and the provider gave no usable email (`oidc_email_missing`). A malformed body is `validation_failed`.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "The provider does not answer, or not with a valid ID token (`oidc_provider_failed`); or the mail server did not take the verification code (`email_delivery_failed`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/users/me/email-verification-codes": {
 			"post": {
 				"tags": [
@@ -3934,7 +4128,7 @@
 				"type": "apiKey",
 				"in": "cookie",
 				"name": "lamsid_session",
-				"description": "Set by `createUser` and `createSession`, cleared by `deleteCurrentSession`."
+				"description": "Set by `createUser`, `createSession` and `createOidcSession`, cleared by `deleteCurrentSession`."
 			}
 		},
 		"schemas": {
@@ -4398,6 +4592,27 @@
 				},
 				"required": [
 					"title"
+				]
+			},
+			"CreateOidcSessionRequest": {
+				"type": "object",
+				"properties": {
+					"code": {
+						"description": "The `code` parameter the provider added to the redirect URL.",
+						"type": "string",
+						"maxLength": 4096,
+						"minLength": 1
+					},
+					"state": {
+						"description": "The `state` parameter the provider added to the redirect URL.",
+						"type": "string",
+						"maxLength": 256,
+						"minLength": 1
+					}
+				},
+				"required": [
+					"code",
+					"state"
 				]
 			},
 			"CreateQuestionRequest": {
@@ -4873,6 +5088,30 @@
 				"description": "The filters of a list that has none.",
 				"type": "object"
 			},
+			"OidcOptionResponse": {
+				"type": "object",
+				"properties": {
+					"providerName": {
+						"description": "What to call the provider on a sign-in button.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"providerName"
+				]
+			},
+			"OidcSignInResponse": {
+				"type": "object",
+				"properties": {
+					"authorizationUrl": {
+						"description": "Where to send the browser.",
+						"type": "string"
+					}
+				},
+				"required": [
+					"authorizationUrl"
+				]
+			},
 			"PackageSectionResponse": {
 				"type": "object",
 				"properties": {
@@ -5023,10 +5262,13 @@
 					"validation_failed",
 					"verification_code_invalid",
 					"verification_code_expired",
+					"oidc_sign_in_expired",
+					"oidc_email_missing",
 					"too_many_requests",
 					"internal_error",
 					"not_implemented",
-					"email_delivery_failed"
+					"email_delivery_failed",
+					"oidc_provider_failed"
 				]
 			},
 			"QuestionChoiceRequest": {
@@ -5379,6 +5621,22 @@
 					"user",
 					"expiresAt"
 				]
+			},
+			"SignInOptionsResponse": {
+				"type": "object",
+				"properties": {
+					"oidc": {
+						"description": "The `OpenID` Connect provider; null when there is none.",
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/OidcOptionResponse"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
 			},
 			"StreakResponse": {
 				"description": "The latest run of consecutive device days with at least one finished\nquiz attempt. The client shows 0 when `lastDate` is before its yesterday.",
@@ -5818,7 +6076,7 @@
 	"tags": [
 		{
 			"name": "Authentication",
-			"description": "Sign up, verify the email, sign in and out. The session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. Until its email is verified, an account can only read itself, verify its email and sign out: every other operation answers `403` `email_not_verified`."
+			"description": "Sign up, verify the email, sign in and out, with a password or with the OpenID Connect provider when the server is configured with one. The session is the `lamsid_session` cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. Until its email is verified, an account can only read itself, verify its email and sign out: every other operation answers `403` `email_not_verified`."
 		},
 		{
 			"name": "User management",

@@ -8,6 +8,7 @@ import { CoursePage } from "@/pages/CoursePage";
 import { DownloadsPage } from "@/pages/DownloadsPage";
 import { LessonPage } from "@/pages/LessonPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { OidcCallbackPage } from "@/pages/OidcCallbackPage";
 import { ProfilePage } from "@/pages/ProfilePage";
 import { QuizPage } from "@/pages/QuizPage";
 import { VerifyEmailPage } from "@/pages/VerifyEmailPage";
@@ -26,6 +27,7 @@ export function App() {
 				<Route path="/sign-in" element={<AuthPage mode="signIn" />} />
 				<Route path="/sign-up" element={<AuthPage mode="signUp" />} />
 			</Route>
+			<Route path="/oidc/callback" element={<OidcCallbackPage />} />
 			<Route element={<RequireUnverifiedEmail />}>
 				<Route path="/verify-email" element={<VerifyEmailPage />} />
 			</Route>

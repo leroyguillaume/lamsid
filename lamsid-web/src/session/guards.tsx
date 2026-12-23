@@ -3,11 +3,14 @@ import type { Role } from "@/api/types";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { Loading } from "@/components/Status";
 import { OfflineProvider } from "@/offline/OfflineProvider";
+import type { OidcFailure } from "@/session/oidc";
 import { hasRole } from "@/session/roles";
 import { useSession, useUser } from "@/session/SessionProvider";
 
 export interface SignInRedirect {
 	from?: string;
+	/** Why a sign-in with the provider came back without a session. */
+	failure?: OidcFailure;
 }
 
 /**

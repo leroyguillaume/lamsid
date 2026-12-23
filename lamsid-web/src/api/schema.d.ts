@@ -88,6 +88,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sign-in-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the ways to sign in
+         * @description What the server offers beside an email and a password.
+         */
+        get: operations["getSignInOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oidc-sign-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a sign-in with the OpenID Connect provider
+         * @description Returns the provider's page to send the browser to, valid 10 minutes, and sets the `lamsid_oidc_state` cookie, which `createOidcSession` needs. The provider sends the browser back to `/oidc/callback` on the web app.
+         */
+        post: operations["createOidcSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oidc-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with the OpenID Connect provider
+         * @description Opens a session from what the provider answered: the response sets the session cookie. The first time, it creates a `user` account, or joins the one with the same email when both the provider and Lamsid verified that email. An account created from an email the provider did not verify is sent a verification code. `Location` is `/v1/sessions/current`.
+         */
+        post: operations["createOidcSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users/me/email-verification-codes": {
         parameters: {
             query?: never;
@@ -742,6 +802,12 @@ export interface components {
         CreateLessonRequest: {
             title: string;
         };
+        CreateOidcSessionRequest: {
+            /** @description The `code` parameter the provider added to the redirect URL. */
+            code: string;
+            /** @description The `state` parameter the provider added to the redirect URL. */
+            state: string;
+        };
         /**
          * @description A new question goes after the quiz's last one. The admin writes every
          *     choice, the wrong ones included: none is generated.
@@ -903,6 +969,14 @@ export interface components {
         };
         /** @description The filters of a list that has none. */
         NoFilter: Record<string, never>;
+        OidcOptionResponse: {
+            /** @description What to call the provider on a sign-in button. */
+            providerName: string;
+        };
+        OidcSignInResponse: {
+            /** @description Where to send the browser. */
+            authorizationUrl: string;
+        };
         PackageSectionResponse: {
             /** Format: uuid */
             id: string;
@@ -964,7 +1038,7 @@ export interface components {
          *     never on `title` or `detail`.
          * @enum {string}
          */
-        ProblemCode: "malformed_request" | "not_authenticated" | "invalid_credentials" | "forbidden" | "email_not_verified" | "not_found" | "email_taken" | "email_already_verified" | "super_admin_locked" | "kind_not_allowed" | "element_in_use" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "verification_code_invalid" | "verification_code_expired" | "too_many_requests" | "internal_error" | "not_implemented" | "email_delivery_failed";
+        ProblemCode: "malformed_request" | "not_authenticated" | "invalid_credentials" | "forbidden" | "email_not_verified" | "not_found" | "email_taken" | "email_already_verified" | "super_admin_locked" | "kind_not_allowed" | "element_in_use" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "verification_code_invalid" | "verification_code_expired" | "oidc_sign_in_expired" | "oidc_email_missing" | "too_many_requests" | "internal_error" | "not_implemented" | "email_delivery_failed" | "oidc_provider_failed";
         /**
          * @description A choice is a `text`, or, in a `text_to_audio` question, the audio of an
          *     element of the same course, named by `elementId`.
@@ -1102,6 +1176,10 @@ export interface components {
              */
             expiresAt: string;
             user: components["schemas"]["UserResponse"];
+        };
+        SignInOptionsResponse: {
+            /** @description The `OpenID` Connect provider; null when there is none. */
+            oidc?: components["schemas"]["OidcOptionResponse"] | null;
         };
         /**
          * @description The latest run of consecutive device days with at least one finished
@@ -1530,6 +1608,162 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSignInOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInOptionsResponse"];
+                };
+            };
+        };
+    };
+    createOidcSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OidcSignInResponse"];
+                };
+            };
+            /** @description The server has no provider (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The provider does not answer (`oidc_provider_failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createOidcSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOidcSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    /** @description Path of the new resource under the API root, such as `/v1/courses/{courseId}`. */
+                    Location: string;
+                    /** @description `lamsid_session`: the new session */
+                    "Set-Cookie": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description The body is not JSON (`malformed_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The server has no provider (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An account has this email and cannot be joined (`email_taken`): one side did not verify it, or the account is already tied to another identity of the provider. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not `application/json` (`unsupported_media_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The sign-in is unknown to this browser, expired or already used (`oidc_sign_in_expired`); or it is the first one and the provider gave no usable email (`oidc_email_missing`). A malformed body is `validation_failed`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The provider does not answer, or not with a valid ID token (`oidc_provider_failed`); or the mail server did not take the verification code (`email_delivery_failed`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
             /** @description Any other failure, `internal_error` among them. */
             default: {

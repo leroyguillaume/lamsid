@@ -11,6 +11,7 @@ import { ApiError, api, call, onUnauthorized } from "@/api/client";
 import type { User } from "@/api/types";
 import { logger } from "@/lib/logger";
 import { clearLocalData } from "@/offline/db";
+import type { OidcAnswer } from "@/session/oidc";
 import { readStoredUser, writeStoredUser } from "@/session/storedUser";
 
 export type SessionState =
@@ -27,6 +28,7 @@ interface SessionContextValue {
 	state: SessionState;
 	signIn: (credentials: Credentials) => Promise<void>;
 	signUp: (credentials: Credentials) => Promise<void>;
+	signInWithOidc: (answer: OidcAnswer) => Promise<void>;
 	verifyEmail: (code: string) => Promise<void>;
 	sendVerificationCode: () => Promise<void>;
 	signOut: () => Promise<void>;
@@ -93,6 +95,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		[signedIn],
 	);
 
+	const signInWithOidc = useCallback(
+		async (answer: OidcAnswer) => {
+			const session = await call(
+				api.POST("/v1/oidc-sessions", { body: answer }),
+			);
+			signedIn(session.user);
+		},
+		[signedIn],
+	);
+
 	const verifyEmail = useCallback(
 		async (code: string) => {
 			signedIn(
@@ -121,11 +133,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 			state,
 			signIn,
 			signUp,
+			signInWithOidc,
 			verifyEmail,
 			sendVerificationCode,
 			signOut,
 		}),
-		[state, signIn, signUp, verifyEmail, sendVerificationCode, signOut],
+		[
+			state,
+			signIn,
+			signUp,
+			signInWithOidc,
+			verifyEmail,
+			sendVerificationCode,
+			signOut,
+		],
 	);
 	return (
 		<SessionContext.Provider value={value}>{children}</SessionContext.Provider>

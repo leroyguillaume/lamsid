@@ -5,6 +5,7 @@ type Schemas = components["schemas"];
 export type User = Schemas["UserResponse"];
 export type Role = Schemas["Role"];
 export type SessionResponse = Schemas["SessionResponse"];
+export type SignInOptions = Schemas["SignInOptionsResponse"];
 export type Course = Schemas["CourseResponse"];
 export type CourseKind = Schemas["CourseKind"];
 export type CourseDetail = Schemas["CourseDetailResponse"];

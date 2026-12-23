@@ -2,6 +2,8 @@ import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 import { ApiError, OfflineError } from "@/api/client";
+import { OidcButton } from "@/components/OidcButton";
+import type { SignInRedirect } from "@/session/guards";
 import { useSession } from "@/session/SessionProvider";
 
 interface AuthPageProps {
@@ -20,7 +22,10 @@ export function AuthPage({ mode }: AuthPageProps) {
 	};
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [error, setError] = useState<string>();
+	const redirect = location.state as SignInRedirect | null;
+	const [error, setError] = useState<string | undefined>(
+		redirect?.failure && t(redirect.failure),
+	);
 	const [busy, setBusy] = useState(false);
 	const isSignUp = mode === "signUp";
 
@@ -109,6 +114,7 @@ export function AuthPage({ mode }: AuthPageProps) {
 					{t(isSignUp ? "auth.signUp" : "auth.signIn")}
 				</button>
 			</form>
+			<OidcButton from={redirect?.from} onFailure={setError} />
 			<Link
 				className="auth__switch"
 				to={isSignUp ? "/sign-in" : "/sign-up"}
