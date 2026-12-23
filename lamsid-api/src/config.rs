@@ -49,6 +49,11 @@ pub struct ServeArgs {
     #[arg(long, env = "DB_MAX_CONNECTIONS", default_value_t = 10)]
     pub db_max_connections: u32,
 
+    /// Set the cookies without `Secure`, for a server browsers reach over
+    /// plain HTTP, such as a local stack; never where HTTPS is served
+    #[arg(long, env = "INSECURE_COOKIES")]
+    pub insecure_cookies: bool,
+
     #[command(flatten)]
     pub storage: StorageArgs,
 

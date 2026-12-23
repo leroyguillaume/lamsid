@@ -209,6 +209,26 @@ tests:
           any: true
         template: api/deployment.yaml
 
+  - it: keeps the cookies Secure by default
+    template: api/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INSECURE_COOKIES
+          any: true
+
+  - it: sets the cookies without Secure on request
+    template: api/deployment.yaml
+    set:
+      api.insecureCookies: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INSECURE_COOKIES
+            value: "true"
+
   - it: stores inline secrets in generated Secrets, and rolls the pods when they change
     set:
       api.s3.accessKeyId: key-id

@@ -66,24 +66,42 @@ pub async fn close_session(pool: &sqlx::PgPool, token: &str) -> Result<(), AppEr
     Ok(())
 }
 
-/// The `Set-Cookie` value that stores `token`.
-///
-/// # Panics
-///
-/// When `token` holds a character a header value cannot.
-#[must_use]
-pub fn session_cookie(token: &str) -> HeaderValue {
-    HeaderValue::from_str(&format!(
-        "{SESSION_COOKIE}={token}; Path=/; Max-Age={SESSION_MAX_AGE_SECONDS}; HttpOnly; \
-         SameSite=Lax"
-    ))
-    .expect("a base64url token is a valid header value")
+/// Writes the `Set-Cookie` values. The cookies are `Secure`, so that browsers
+/// send them over HTTPS only, unless the server is configured for plain HTTP.
+#[derive(Clone, Copy, Debug)]
+pub struct Cookies {
+    secure: bool,
 }
 
-/// The `Set-Cookie` value that removes the cookie.
-#[must_use]
-pub fn cleared_cookie() -> HeaderValue {
-    HeaderValue::from_static("lamsid_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+impl Cookies {
+    pub const SECURE: Self = Self { secure: true };
+    pub const INSECURE: Self = Self { secure: false };
+
+    /// The value that stores the session `token`.
+    #[must_use]
+    pub fn session(self, token: &str) -> HeaderValue {
+        self.set(SESSION_COOKIE, token, SESSION_MAX_AGE_SECONDS)
+    }
+
+    /// The value that removes the session cookie.
+    #[must_use]
+    pub fn cleared_session(self) -> HeaderValue {
+        self.set(SESSION_COOKIE, "", 0)
+    }
+
+    /// The value that stores `value` in the cookie `name`.
+    ///
+    /// # Panics
+    ///
+    /// When `value` holds a character a header value cannot.
+    #[must_use]
+    pub fn set(self, name: &str, value: &str, max_age_seconds: i64) -> HeaderValue {
+        let secure = if self.secure { "; Secure" } else { "" };
+        HeaderValue::from_str(&format!(
+            "{name}={value}; Path=/; Max-Age={max_age_seconds}; HttpOnly; SameSite=Lax{secure}"
+        ))
+        .expect("a base64url token is a valid header value")
+    }
 }
 
 /// The session token the request's cookie carries.
@@ -140,7 +158,7 @@ pub async fn resolve(State(state): State<AppState>, mut request: Request, next: 
     if !response.headers().contains_key(header::SET_COOKIE) {
         response
             .headers_mut()
-            .insert(header::SET_COOKIE, session_cookie(&token));
+            .insert(header::SET_COOKIE, state.cookies.session(&token));
     }
     response
 }
@@ -169,7 +187,7 @@ mod tests {
 
     #[test]
     fn keeps_the_cookie_for_thirty_days_out_of_scripts() {
-        let cookie = session_cookie("abc");
+        let cookie = Cookies::SECURE.session("abc");
         let cookie = cookie.to_str().unwrap();
         assert!(cookie.starts_with("lamsid_session=abc;"));
         assert!(cookie.contains("Max-Age=2592000"));

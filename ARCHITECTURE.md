@@ -155,10 +155,13 @@ progress, gamification), and the least role it requires as `x-required-role`.
 - **A cookie session.** Signing up or in sets the `lamsid_session` cookie (`HttpOnly`,
   `SameSite=Lax`), which lasts 30 days from the last request that used it: a middleware resolves
   the cookie of every request, pushes the session's expiry 30 days ahead and sends the cookie again
-  with a fresh `Max-Age`. The token is 32 bytes from the OS random generator, and the database
-  stores only its SHA-256 digest; passwords are stored as Argon2id hashes, rehashed at sign-in when
-  the cost parameters change. An unknown email takes as long to refuse as a wrong password. Roles
-  are ordered: `admin` can do what `user` can, `super_admin` what `admin` can.
+  with a fresh `Max-Age`. It is `Secure`, like the state cookie of an OpenID Connect sign-in, unless
+  `INSECURE_COOKIES` says the server is reached over plain HTTP: TLS ends in front of nginx, so the
+  API cannot tell by itself, and a forgotten setting leaves the cookies protected. The token is 32
+  bytes from the OS random generator, and the database stores only its SHA-256 digest; passwords are
+  stored as Argon2id hashes, rehashed at sign-in when the cost parameters change. An unknown email
+  takes as long to refuse as a wrong password. Roles are ordered: `admin` can do what `user` can,
+  `super_admin` what `admin` can.
 - **A verified email first.** Signing up emails a 6-digit code, valid 30 minutes for 5 attempts,
   and opens the session at once; until `PUT /v1/users/me/email-verification` receives that code,
   the account can read itself, ask for a new code (`POST

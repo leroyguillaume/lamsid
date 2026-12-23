@@ -65,6 +65,7 @@ application's design in its
 | api.database.url | string | `nil` | Connection string, e.g. `postgres://user:password@host:5432/lamsid?sslmode=verify-full`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. Without `sslmode`, the server's certificate is not checked and the connection may be unencrypted. |
 | api.image | object | `{"repository":"ghcr.io/therealm-tech/lamsid-api"}` | Image of the API. |
 | api.image.repository | string | `"ghcr.io/therealm-tech/lamsid-api"` | Image repository of the API. |
+| api.insecureCookies | bool | `false` | Set the cookies without `Secure` (`INSECURE_COOKIES`), for browsers that reach the web app over plain HTTP. Leave it `false` when it is served over HTTPS. |
 | api.livenessProbe | object | `{"httpGet":{"path":"/docs"}}` | Probe restarting a container that stops answering. |
 | api.livenessProbe.httpGet | object | `{"path":"/docs"}` | HTTP request the probe sends. |
 | api.livenessProbe.httpGet.path | string | `"/docs"` | A page the API serves without its database: `/healthz` fails with the database, and restarting the pods would not bring it back. |
@@ -175,7 +176,7 @@ application's design in its
 | httpRoute.gateway.namespace | string | `nil` | Namespace of the Gateway. Unset → the release namespace. |
 | httpRoute.gateway.sectionName | string | `nil` | Listener of the Gateway to attach to. Unset → every listener that accepts the route. |
 | httpRoute.hostnames | list | `[]` | Host names matched, e.g. `- lamsid.example.com`. Empty → the Gateway listener's host names. |
-| ingress | object | See its keys below. | Ingress routing every path to the web Service. Put TLS in front of it: the session cookie is a credential, and browsers only install a Progressive Web App served over HTTPS. |
+| ingress | object | See its keys below. | Ingress routing every path to the web Service. Put TLS in front of it: browsers keep the session cookie only over HTTPS, unless `api.insecureCookies` is `true`, and they only install a Progressive Web App served over HTTPS. |
 | ingress.annotations | object | `{}` | Annotations of the Ingress, e.g. for cert-manager. A controller that limits the size of requests must accept the 10304 KiB of an audio upload: 10 MiB and its multipart envelope. |
 | ingress.className | string | `nil` | IngressClass of the Ingress. Unset → the cluster's default class. |
 | ingress.enabled | bool | `false` | Create the Ingress. |

@@ -45,6 +45,7 @@ these environment variables:
 | --- | --- | --- | --- |
 | `DATABASE_URL` | yes | — | PostgreSQL connection string; in production, [with TLS](#tls-to-postgresql) |
 | `BIND_ADDR` | no | `0.0.0.0:3000` | Address the HTTP server listens on |
+| `INSECURE_COOKIES` | no | `false` | `true` sets the cookies without `Secure`, for a server browsers reach over plain HTTP; with HTTPS, leave it unset |
 | `DB_MAX_CONNECTIONS` | no | `10` | Maximum number of connections in the database pool |
 | `LOG_FILTER` | no | `info` | [`tracing` filter directive](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), e.g. `info,lamsid_api=debug` |
 | `LOG_FORMAT` | no | `text` | Log format: `text` or `json` |
@@ -190,6 +191,9 @@ gh attestation verify oci://ghcr.io/therealm-tech/lamsid-web:0.1.0 --repo therea
 Each [release](https://github.com/therealm-tech/lamsid/releases) also carries, for each image, the
 list of what it contains (`.cdx.json`, a CycloneDX SBOM) and its attestation (`.sigstore.json`),
 which `gh attestation verify` reads with `--bundle` in place of GitHub's API.
+
+Browsers must reach the web app over HTTPS: the API sets its cookies `Secure`, and browsers drop them
+over plain HTTP, unless `api.insecureCookies` is `true`.
 
 A Gateway API HTTPRoute can take the place of the Ingress. The [chart's README](charts/lamsid/README.md)
 lists every value, the OpenID Connect provider's included.

@@ -67,6 +67,11 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         state = state.with_oidc(provider);
     }
 
+    if args.insecure_cookies {
+        tracing::warn!("cookies are set without Secure: browsers also send them over plain HTTP");
+        state = state.with_insecure_cookies();
+    }
+
     let app = lamsid_api::app(state);
     let listener = TcpListener::bind(args.bind_addr)
         .await

@@ -55,6 +55,8 @@ services:
       AWS_ENDPOINT_URL: http://seaweedfs:8333
       SMTP_URL: smtp://mailpit:1025
       MAIL_FROM: Lamsid <no-reply@lamsid.local>
+      # The stack is served over plain HTTP.
+      INSECURE_COOKIES: 'true'
       # A super admin for the local stack only; the shell or a .env file overrides it.
       LAMSID_SUPER_ADMIN_EMAIL: ${LAMSID_SUPER_ADMIN_EMAIL:-admin@lamsid.local}
       LAMSID_SUPER_ADMIN_PASSWORD: ${LAMSID_SUPER_ADMIN_PASSWORD:-lamsid-admin}

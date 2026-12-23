@@ -35,6 +35,7 @@ use axum::{
     response::{Html, IntoResponse},
     routing::get,
 };
+use session::Cookies;
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 use tracing::Span;
@@ -48,6 +49,7 @@ pub struct AppState {
     audio: AudioStore,
     mailer: Mailer,
     oidc: Option<OidcProvider>,
+    cookies: Cookies,
 }
 
 impl AppState {
@@ -58,6 +60,7 @@ impl AppState {
             audio,
             mailer,
             oidc: None,
+            cookies: Cookies::SECURE,
         }
     }
 
@@ -65,6 +68,14 @@ impl AppState {
     #[must_use]
     pub fn with_oidc(mut self, provider: OidcProvider) -> Self {
         self.oidc = Some(provider);
+        self
+    }
+
+    /// Sets the cookies without `Secure`, for a server reached over plain
+    /// HTTP.
+    #[must_use]
+    pub fn with_insecure_cookies(mut self) -> Self {
+        self.cookies = Cookies::INSECURE;
         self
     }
 }
@@ -82,7 +93,8 @@ const TAGS: [(&str, &str); 7] = [
         TAG_AUTHENTICATION,
         "Sign up, verify the email, sign in and out, with a password or with the \
          OpenID Connect provider when the server is configured with one. The session is the `lamsid_session` \
-         cookie: `HttpOnly`, `SameSite=Lax`, valid 30 days from the last request that used it. \
+         cookie: `HttpOnly`, `SameSite=Lax`, `Secure` unless the server is configured for plain \
+         HTTP, valid 30 days from the last request that used it. \
          Until its email is verified, an account can only read itself, verify its email and \
          sign out: every other operation answers `403` `email_not_verified`.",
     ),

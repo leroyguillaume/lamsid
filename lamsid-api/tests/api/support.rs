@@ -66,6 +66,15 @@ impl Reply {
         })
     }
 
+    /// Whether the cookie the response sets or clears is `Secure`.
+    pub fn cookie_is_secure(&self) -> bool {
+        self.headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split("; ")
+            .any(|attribute| attribute == "Secure")
+    }
+
     #[track_caller]
     pub fn expect(&self, status: StatusCode) -> &Self {
         assert_eq!(
@@ -96,6 +105,19 @@ impl TestApp {
             test_app.mailer.clone(),
         )
         .with_oidc(provider));
+        test_app
+    }
+
+    /// Served over plain HTTP, with `provider` to sign in with.
+    pub fn over_plain_http(pool: PgPool, provider: OidcProvider) -> Self {
+        let mut test_app = Self::new(pool);
+        test_app.router = app(AppState::new(
+            test_app.pool.clone(),
+            test_app.audio.clone(),
+            test_app.mailer.clone(),
+        )
+        .with_oidc(provider)
+        .with_insecure_cookies());
         test_app
     }
 
