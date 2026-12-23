@@ -51,9 +51,10 @@ tasks:
       - pre-commit run --all-files {{.CLI_ARGS}}
 
   test:
-    desc: Run the API, web, chart and end-to-end tests
+    desc: Run the API, database TLS, web, chart and end-to-end tests
     cmds:
       - task: test:api
+      - task: test:postgres-tls
       - task: test:web
       - task: test:chart
       - task: test:e2e
@@ -62,6 +63,11 @@ tasks:
     desc: Run the API tests against the Compose PostgreSQL
     cmds:
       - cargo test --locked {{.CLI_ARGS}}
+
+  test:postgres-tls:
+    desc: Run the database TLS tests against a throwaway PostgreSQL that requires it
+    cmds:
+      - lamsid-api/scripts/test-postgres-tls.sh {{.CLI_ARGS}}
 
   test:web:
     desc: Run the web tests

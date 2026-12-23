@@ -18,6 +18,26 @@ application's design in its
 - `api.database`, `api.mail.from` and `api.mail`'s SMTP URL are required. Each secret comes either
   inline, stored in a Secret the chart generates, or from a Secret you manage
   (`existingSecret.name`, and its key when the entry is named differently).
+- Connect to PostgreSQL with `sslmode=verify-full`, in the connection string or, when a Secret you do
+  not write holds it, through `PGSSLMODE` in `api.extraEnv`. `api.caCerts` takes the server's CA when
+  it is private. With a CloudNativePG cluster named `lamsid-db`:
+
+  ```yaml
+  api:
+    database:
+      existingSecret:
+        name: lamsid-db-app
+        key: uri
+    caCerts:
+      existing:
+        kind: Secret
+        name: lamsid-db-ca
+        key: ca.crt
+    extraEnv:
+      - name: PGSSLMODE
+        value: verify-full
+  ```
+
 - The pods roll when a Secret the chart generates changes. After a change to one you manage, restart
   the API yourself: it reads its configuration once, at start-up.
 - Values under `global` apply to both components. Each can be overridden for one component by

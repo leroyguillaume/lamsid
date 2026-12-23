@@ -18,6 +18,26 @@ application's design in its
 - `api.database`, `api.mail.from` and `api.mail`'s SMTP URL are required. Each secret comes either
   inline, stored in a Secret the chart generates, or from a Secret you manage
   (`existingSecret.name`, and its key when the entry is named differently).
+- Connect to PostgreSQL with `sslmode=verify-full`, in the connection string or, when a Secret you do
+  not write holds it, through `PGSSLMODE` in `api.extraEnv`. `api.caCerts` takes the server's CA when
+  it is private. With a CloudNativePG cluster named `lamsid-db`:
+
+  ```yaml
+  api:
+    database:
+      existingSecret:
+        name: lamsid-db-app
+        key: uri
+    caCerts:
+      existing:
+        kind: Secret
+        name: lamsid-db-ca
+        key: ca.crt
+    extraEnv:
+      - name: PGSSLMODE
+        value: verify-full
+  ```
+
 - The pods roll when a Secret the chart generates changes. After a change to one you manage, restart
   the API yourself: it reads its configuration once, at start-up.
 - Values under `global` apply to both components. Each can be overridden for one component by
@@ -31,7 +51,7 @@ application's design in its
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | api | object | See its keys below. | The HTTP API (`lamsid-api`). It owns the database schema and applies its migrations on start-up. |
-| api.caCerts | object | `{"existing":{"key":"ca-certificates.crt","kind":"ConfigMap","name":null},"inline":null}` | Extra CA certificates to trust for the S3 store, the SMTP server and the OpenID Connect provider, on top of the public roots of the image; supply only your private CA. |
+| api.caCerts | object | `{"existing":{"key":"ca-certificates.crt","kind":"ConfigMap","name":null},"inline":null}` | Extra CA certificates to trust for PostgreSQL, the S3 store, the SMTP server and the OpenID Connect provider, on top of the public roots of the image; supply only your private CA. |
 | api.caCerts.existing | object | `{"key":"ca-certificates.crt","kind":"ConfigMap","name":null}` | Mount the PEM bundle from a resource you already manage, instead of `inline`. |
 | api.caCerts.existing.key | string | `"ca-certificates.crt"` | Key in the resource holding the PEM bundle (also the mounted file name). |
 | api.caCerts.existing.kind | string | `"ConfigMap"` | Kind of the resource: `ConfigMap` or `Secret`. |
@@ -42,7 +62,7 @@ application's design in its
 | api.database.existingSecret.key | string | `"DATABASE_URL"` | Key in that Secret holding the connection string, e.g. `uri` in the Secret CloudNativePG generates. |
 | api.database.existingSecret.name | string | `nil` | Name of the Secret. Set → takes precedence over `url`. |
 | api.database.maxConnections | int | `10` | Size of the connection pool of each replica (`DB_MAX_CONNECTIONS`); the database must accept `replicaCount` times this many connections. |
-| api.database.url | string | `nil` | Connection string, e.g. `postgres://user:password@host:5432/lamsid`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. The API speaks plain text to PostgreSQL: a server that requires TLS refuses it. |
+| api.database.url | string | `nil` | Connection string, e.g. `postgres://user:password@host:5432/lamsid?sslmode=verify-full`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. Without `sslmode`, the server's certificate is not checked and the connection may be unencrypted. |
 | api.image | object | `{"repository":"ghcr.io/therealm-tech/lamsid-api"}` | Image of the API. |
 | api.image.repository | string | `"ghcr.io/therealm-tech/lamsid-api"` | Image repository of the API. |
 | api.livenessProbe | object | `{"httpGet":{"path":"/docs"}}` | Probe restarting a container that stops answering. |

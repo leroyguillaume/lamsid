@@ -100,7 +100,10 @@ Inside [lamsid-web/src/](lamsid-web/src/):
 
 ### PostgreSQL
 
-The store of the API's data, owned by `lamsid-api` through its migrations.
+The store of the API's data, owned by `lamsid-api` through its migrations. The API reaches it through
+`sqlx`, with TLS as the connection string asks. That TLS is the one of the S3, SMTP and OpenID
+Connect clients, `rustls` over `aws-lc-rs` with the system's roots, so the binary carries a single
+cryptographic library and a private CA is trusted in one place for all four.
 
 ### SeaweedFS
 
@@ -424,4 +427,3 @@ for a user, back to draft.
 - There is no password reset, and an account's email never changes.
 - There is one OpenID Connect provider at most. It must put the email in the ID token: the UserInfo
   endpoint is not read. Signing out of Lamsid leaves the provider's session open.
-- The API connects to PostgreSQL without TLS: a server that requires it refuses the connection.

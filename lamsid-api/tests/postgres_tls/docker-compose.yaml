@@ -1,0 +1,17 @@
+# Layered over the root docker-compose.yaml for the TLS tests: its PostgreSQL
+# alone, with fresh storage and a free port, refusing unencrypted connections.
+services:
+  postgres:
+    ports: !override
+      - 127.0.0.1::5432
+    volumes: !override
+      - ./lamsid-api/tests/postgres_tls/require-tls.sh:/docker-entrypoint-initdb.d/require-tls.sh:ro
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # Over TCP: the server that runs the init scripts only has a Unix socket.
+      test:
+        - CMD
+        - pg_isready
+        - --host=127.0.0.1
+        - --username=lamsid
