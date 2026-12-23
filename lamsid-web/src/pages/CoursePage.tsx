@@ -11,10 +11,10 @@ import { ErrorState, Loading } from "@/components/Status";
 import { TopBar } from "@/components/TopBar";
 import { useCourseProgress } from "@/data/hooks";
 import { enroll } from "@/data/repository";
+import { courseCategory } from "@/learning/category";
 import type { SectionState } from "@/learning/unlock";
 import { logger } from "@/lib/logger";
 import { useOffline } from "@/offline/OfflineProvider";
-import { courseLook } from "@/pages/CataloguePage";
 
 interface SectionCardProps {
 	section: SectionOutline;
@@ -134,7 +134,7 @@ export function CoursePage() {
 	// The API enrolls the learner with their first attempt, even one still queued.
 	const started =
 		enrollment !== undefined || pending.some((p) => p.courseId === course.id);
-	const look = courseLook(course);
+	const category = courseCategory(course);
 	const passedCount = sections.filter((s) => s.passed).length;
 	const firstLocked = sections.findIndex((s) => !s.unlocked);
 
@@ -165,12 +165,14 @@ export function CoursePage() {
 
 	return (
 		<>
-			<TopBar to="/" label={t("common.back")} />
-			<header className="course-header">
-				<span className="chip chip--green">{t(`course.kind.${look}`)}</span>
+			<TopBar to={`/categories/${category}`} label={t("common.back")} />
+			<header className={`course-header category--${category}`}>
+				<span className="chip chip--category">
+					{t(`course.kind.${category}`)}
+				</span>
 				<div className="course-header__title">
 					<h1 className="page-title">{course.title}</h1>
-					<ArabicText size="md">{t(`course.glyph.${look}`)}</ArabicText>
+					<ArabicText size="md">{t(`course.glyph.${category}`)}</ArabicText>
 				</div>
 				{course.description ? (
 					<p className="prose muted">{course.description}</p>

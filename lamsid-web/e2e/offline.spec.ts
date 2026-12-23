@@ -9,6 +9,7 @@ import {
 	answerQuiz,
 	courseCard,
 	keepQuizOrder,
+	openCategory,
 	readLesson,
 	signUp,
 } from "./support/learner";
@@ -57,6 +58,7 @@ test("a learner downloads a course, takes its quiz offline, and the attempt is s
 	await keepQuizOrder(page);
 	await signUp(page, account);
 
+	await openCategory(page, "Darija algérienne");
 	await courseCard(page, course.title).click();
 	await page.getByRole("button", { name: "Commencer ce cours" }).click();
 	await page.getByRole("link", { name: "Quitter la leçon" }).click();

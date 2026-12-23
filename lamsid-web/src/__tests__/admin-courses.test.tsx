@@ -40,11 +40,11 @@ describe("admin space", () => {
 
 		const list = await screen.findByRole("list");
 		expect(within(list).getByText("Alphabet arabe")).toBeInTheDocument();
-		expect(within(list).getByText("Darija algérienne")).toBeInTheDocument();
+		expect(within(list).getByText("Darija au quotidien")).toBeInTheDocument();
 		expect(within(list).getByText(fr.admin.status.draft)).toBeInTheDocument();
 
 		await user.click(screen.getByLabelText(fr.admin.courses.drafts));
-		await screen.findByText("Darija algérienne");
+		await screen.findByText("Darija au quotidien");
 		expect(screen.queryByText("Alphabet arabe")).not.toBeInTheDocument();
 		expect(fake.requests).toContain("GET /v1/courses");
 	});
@@ -220,10 +220,10 @@ describe("deleting a course", () => {
 			}),
 		);
 		const list = await screen.findByRole("list");
-		expect(within(list).getByText("Darija algérienne")).toBeInTheDocument();
+		expect(within(list).getByText("Darija au quotidien")).toBeInTheDocument();
 		expect(within(list).queryByText("Alphabet arabe")).not.toBeInTheDocument();
 		expect(fake.courses.map((c) => c.course.title)).toEqual([
-			"Darija algérienne",
+			"Darija au quotidien",
 		]);
 		expect(fake.requests).toContain(`DELETE /v1/courses/${course.course.id}`);
 	});

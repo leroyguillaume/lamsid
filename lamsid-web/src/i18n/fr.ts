@@ -60,6 +60,15 @@ export const fr = {
 		completed: "Terminés",
 		toStart: "À commencer",
 		empty: "Aucun cours publié.",
+		about: {
+			literary: "Lire, écrire et prononcer",
+			darija: "Parler au quotidien",
+			islam: "Les bases, selon le rite malikite",
+		},
+		courseCount_zero: "Aucun cours",
+		courseCount_one: "{{count}} cours",
+		courseCount_other: "{{count}} cours",
+		inProgressCount: "{{count}} en cours",
 		notStarted: "Pas commencé",
 		done: "Fait",
 		passedOf: "{{passed}}/{{total}}",
@@ -70,7 +79,7 @@ export const fr = {
 	course: {
 		kind: {
 			literary: "Arabe littéraire",
-			darija: "Darija",
+			darija: "Darija algérienne",
 			islam: "Islam",
 		},
 		glyph: {
@@ -253,7 +262,7 @@ export const fr = {
 			},
 			variants: {
 				literary: "Littéraire",
-				darija: "Darija",
+				darija: "Darija algérienne",
 			},
 			create: "Créer le cours",
 			settings: "Informations",

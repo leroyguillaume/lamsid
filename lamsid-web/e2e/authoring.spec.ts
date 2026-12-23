@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { newCredentials } from "./support/api";
 import { toneWav } from "./support/audio";
 import { env } from "./support/env";
-import { courseCard, signIn, signUp } from "./support/learner";
+import { courseCard, openCategory, signIn, signUp } from "./support/learner";
 
 const suffix = randomUUID().slice(0, 6);
 const darija = `Darija au quotidien ${suffix}`;
@@ -11,7 +11,11 @@ const islam = `Les piliers ${suffix}`;
 
 async function newCourse(
 	page: Page,
-	course: { title: string; kind: "Arabe" | "Islam"; variant?: "Darija" },
+	course: {
+		title: string;
+		kind: "Arabe" | "Islam";
+		variant?: "Darija algérienne";
+	},
 ): Promise<void> {
 	await page
 		.getByRole("navigation", { name: "Navigation" })
@@ -143,7 +147,11 @@ test("the super admin writes and publishes a darija course and an islam course",
 	test.slow();
 	await signIn(page, env.superAdmin);
 
-	await newCourse(page, { title: darija, kind: "Arabe", variant: "Darija" });
+	await newCourse(page, {
+		title: darija,
+		kind: "Arabe",
+		variant: "Darija algérienne",
+	});
 	await addSectionAndLesson(page, "Les salutations", "Bonjour");
 
 	await page.getByRole("button", { name: "Lettre", exact: true }).click();
@@ -236,9 +244,8 @@ test("the super admin writes and publishes a darija course and an islam course",
 	const learner = await browser.newContext({ baseURL: env.baseUrl });
 	const learnerPage = await learner.newPage();
 	await signUp(learnerPage, newCredentials("reader"));
-	await expect(courseCard(learnerPage, darija)).toBeVisible();
-	await expect(courseCard(learnerPage, islam)).toBeVisible();
-
+	await openCategory(learnerPage, "Darija algérienne");
+	await expect(courseCard(learnerPage, islam)).toHaveCount(0);
 	await courseCard(learnerPage, darija).click();
 	await expect(learnerPage.getByText("1 question")).toHaveCount(0);
 	await expect(learnerPage.getByText("4 questions")).toBeVisible();
@@ -252,6 +259,7 @@ test("the super admin writes and publishes a darija course and an islam course",
 	expect(answer.headers()["content-type"]).toMatch(/^audio\/(webm|ogg)/);
 
 	await learnerPage.goto("/");
+	await openCategory(learnerPage, "Islam");
 	await courseCard(learnerPage, islam).click();
 	await learnerPage.getByRole("button", { name: "Commencer ce cours" }).click();
 	await expect(learnerPage.getByText("Lecture Warsh")).toBeVisible();

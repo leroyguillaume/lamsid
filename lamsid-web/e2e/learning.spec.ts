@@ -5,6 +5,7 @@ import {
 	answerQuiz,
 	courseCard,
 	keepQuizOrder,
+	openCategory,
 	readLesson,
 	signUp,
 } from "./support/learner";
@@ -27,6 +28,7 @@ test("a learner fails a quiz, passes it, and moves on to the next section", asyn
 	await keepQuizOrder(page);
 	await signUp(page, newCredentials("learner"));
 
+	await openCategory(page, "Darija algérienne");
 	await courseCard(page, course.title).click();
 	await expect(page.getByRole("heading", { name: course.title })).toBeVisible();
 	await expect(
@@ -80,6 +82,10 @@ test("a learner fails a quiz, passes it, and moves on to the next section", asyn
 	await page.getByRole("link", { name: "Retour au cours" }).click();
 
 	await page.getByRole("link", { name: "Retour" }).click();
+	await expect(
+		page.getByRole("heading", { level: 1, name: "Darija algérienne" }),
+	).toBeVisible();
+	await page.getByRole("link", { name: "Retour" }).click();
 	await expect(page.getByText("60 XP")).toBeVisible();
 	await expect(page.getByLabel("Série de 1 jour")).toBeVisible();
 
@@ -111,6 +117,7 @@ test("a section passed further on opens every section before it", async ({
 	await learner.dispose();
 
 	await page.reload();
+	await openCategory(page, "Darija algérienne");
 	await courseCard(page, course.title).click();
 	await expect(page.getByText("1 / 2 sections")).toBeVisible();
 	await expect(page.getByLabel("Verrouillée")).toHaveCount(0);

@@ -6,6 +6,7 @@ import {
 	answerQuiz,
 	courseCard,
 	keepQuizOrder,
+	openCategory,
 	readLesson,
 	signIn,
 	signUp,
@@ -48,6 +49,7 @@ test("a deleted course leaves the learner's catalogue and device, and the XP ear
 	await keepQuizOrder(page);
 	await signUp(page, account);
 
+	await openCategory(page, "Darija algérienne");
 	await courseCard(page, course.title).click();
 	await page.getByRole("button", { name: "Commencer ce cours" }).click();
 	await page.getByRole("link", { name: "Quitter la leçon" }).click();
@@ -92,8 +94,10 @@ test("a deleted course leaves the learner's catalogue and device, and the XP ear
 	await expect(page.getByText("1 résultat à envoyer")).toHaveCount(0);
 	await page.goto("/");
 	await expect(page.getByRole("heading", { name: "Cours" })).toBeVisible();
-	await expect(courseCard(page, course.title)).toHaveCount(0);
 	await expect(page.getByText("50 XP", { exact: true })).toBeVisible();
+	await openCategory(page, "Darija algérienne");
+	await expect(page.getByRole("main")).toBeVisible();
+	await expect(courseCard(page, course.title)).toHaveCount(0);
 	expect((await learner.gamification()).xp).toBe(50);
 	expect((await learner.enrollments()).items).toEqual([]);
 	await learner.dispose();

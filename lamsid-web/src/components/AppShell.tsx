@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { Icon } from "@/components/Icon";
 import { hasRole } from "@/session/roles";
 import { useUser } from "@/session/SessionProvider";
@@ -8,13 +8,20 @@ import { useUser } from "@/session/SessionProvider";
 export function AppShell() {
 	const { t } = useTranslation();
 	const user = useUser();
+	const inCategory = useLocation().pathname.startsWith("/categories/");
 	const linkClass = ({ isActive }: { isActive: boolean }) =>
 		isActive ? "bottom-nav__link bottom-nav__link--active" : "bottom-nav__link";
 	return (
 		<div className="shell">
 			<Outlet />
 			<nav className="bottom-nav" aria-label={t("nav.label")}>
-				<NavLink to="/" end className={linkClass}>
+				<NavLink
+					to="/"
+					end
+					className={({ isActive }) =>
+						linkClass({ isActive: isActive || inCategory })
+					}
+				>
 					<Icon name="book" />
 					{t("nav.courses")}
 				</NavLink>

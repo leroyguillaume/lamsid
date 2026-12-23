@@ -42,6 +42,11 @@
 	color: var(--color-primary);
 }
 
+.chip--category {
+	background: var(--category-soft);
+	color: var(--category-ink);
+}
+
 .chip--amber {
 	background: var(--color-amber-soft);
 	color: var(--color-amber-text);
