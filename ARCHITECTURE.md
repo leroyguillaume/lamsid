@@ -125,11 +125,10 @@ text of the emails, in French, lives in
 
 ### OpenID Connect provider
 
-An optional external system that signs users in, beside the passwords
-([ADR 0001](docs/adr/0001-delegate-sign-in-to-one-optional-openid-connect-provider.md)). The API
-finds its endpoints and its keys from the issuer the configuration names, through the `openidconnect`
-crate ([lamsid-api/src/oidc.rs](lamsid-api/src/oidc.rs)). The browser and the API reach it at that
-one URL, which every ID token must name. [keycloak/](keycloak/) adds one to the stack.
+An optional external system that signs users in, beside the passwords. The API finds its endpoints
+and its keys from the issuer the configuration names, through the `openidconnect` crate
+([lamsid-api/src/oidc.rs](lamsid-api/src/oidc.rs)). The browser and the API reach it at that one
+URL, which every ID token must name. [keycloak/](keycloak/) adds one to the stack.
 
 ## API
 
@@ -356,6 +355,13 @@ for a user, back to draft.
   opened by somebody else, whose password would then open the owner's account. Anything short of both
   is refused as `email_taken`. Once tied, the identity is found by its issuer and subject, so an email
   changed at the provider changes nothing here.
+- **The provider authenticates, and nothing else.** Its tokens are dropped once the ID token is read,
+  and the session is Lamsid's own: the browser holds no token, and the rest of the API does not know
+  how a session was opened. Roles stay in Lamsid, since every provider shapes its claims its own way
+  and the `super_admin` promotes users from the app. In return, an account disabled at the provider
+  keeps its Lamsid session until it expires.
+- **The provider is trusted with accounts.** One that marks as verified an email its user does not own
+  gives them the Lamsid account with that email, an admin's included.
 - **A provider that does not verify emails still works.** Its new users verify theirs with the code
   every sign-up gets.
 - **The provider's metadata is read at each sign-in.** Sign-ins are rare, since a session slides for
