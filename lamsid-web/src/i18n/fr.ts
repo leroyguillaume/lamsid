@@ -329,7 +329,7 @@ export const fr = {
 			source: "Source de l'audio",
 			file: "Importer un fichier",
 			microphone: "Enregistrer au micro",
-			pick: "Fichier audio",
+			pick: "Choisir un fichier",
 			record: "Démarrer l'enregistrement",
 			stop: "Arrêter l'enregistrement",
 			recording: "Enregistrement",

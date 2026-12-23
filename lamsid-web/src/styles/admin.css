@@ -32,8 +32,33 @@
 	resize: vertical;
 }
 
-.field input[type="file"] {
-	padding: var(--space-2);
+.file-picker {
+	position: relative;
+	align-self: flex-start;
+	width: fit-content;
+}
+
+/* Invisible over the button rather than hidden, so that a file can be dropped on it. */
+.file-picker input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	opacity: 0;
+}
+
+.file-picker input,
+.file-picker input::file-selector-button {
+	cursor: pointer;
+}
+
+.file-picker input:focus-visible + .button {
+	outline: 3px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+.file-picker input:disabled + .button {
+	cursor: not-allowed;
+	opacity: 0.5;
 }
 
 .field [aria-invalid="true"] {
