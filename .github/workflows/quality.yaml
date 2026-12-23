@@ -27,7 +27,7 @@ jobs:
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false
-          install_args: hadolint helm helm-docs node pre-commit python rust task trivy
+          install_args: hadolint helm helm-docs node pre-commit python rust shellcheck task trivy
 
       - name: cache the Rust build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -114,6 +114,24 @@ jobs:
 
       - name: run the chart tests
         run: task test:chart
+
+  test-scripts:
+    name: test (scripts)
+    runs-on: ubuntu-26.04
+    steps:
+      - name: check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: install the tools
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+          install_args: bats crane helm helm-docs jq node python rust task
+
+      - name: run the script tests
+        run: task test:scripts
 
   test-e2e:
     name: test (end to end)

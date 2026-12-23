@@ -78,8 +78,8 @@ provider of its own on a local port.
 task test
 ```
 
-`task test:api`, `task test:web`, `task test:chart` and `task test:e2e` run one suite each, and pass
-what follows `--` to the test runner:
+`task test:api`, `task test:web`, `task test:chart`, `task test:scripts` and `task test:e2e` run one
+suite each, and pass what follows `--` to the test runner:
 
 ```sh
 task test:api -- --test api serves_the_openapi_document
@@ -115,6 +115,9 @@ it.
 - **Chart tests** ([helm-unittest](https://github.com/helm-unittest/helm-unittest)) in
   [charts/lamsid/tests/](charts/lamsid/tests/) check the manifests the chart renders; they need no
   cluster.
+- **Script tests** ([Bats](https://bats-core.readthedocs.io)) in [scripts/tests/](scripts/tests/) cut
+  releases in throwaway clones and publish to a registry that lives as long as the test; they need
+  neither Docker nor an account.
 - **End-to-end tests** (Playwright) in [lamsid-web/e2e/](lamsid-web/e2e/) drive Chromium, sized as a
   phone, through the whole stack built from the sources: a sign-up verified with the code emailed to
   it, the authoring of a course by the super admin, a learner's quizzes, unlocks, XP, streak and
@@ -194,8 +197,10 @@ repository, change its configuration in the same pull request and say why. CI ru
 | --- | --- | --- |
 | [quality](.github/workflows/quality.yaml) | the hooks and the tests, end-to-end included; a failed end-to-end run uploads the Playwright report and traces | `task lint`, then `task test` |
 | [coverage](.github/workflows/coverage.yaml) | reports test coverage | `task coverage` |
-| [build](.github/workflows/build.yaml) | builds and scans both images on amd64 and arm64, on pull requests that touch their inputs; pushes nothing | `docker build --file lamsid-api/Dockerfile --tag lamsid-api .`, then `trivy image lamsid-api`; `docker build --tag lamsid-web lamsid-web`, then `trivy image lamsid-web` |
-| [security](.github/workflows/security.yaml) | scans the lockfiles and the tree for vulnerabilities and secrets, daily as well, so a new CVE fails it with no change of yours | `trivy fs --scanners vuln,secret .` |
+| [build](.github/workflows/build.yaml) | builds and scans both images on amd64 and arm64, on pull requests that touch their inputs; pushes nothing, and has no token that could | `docker build --file lamsid-api/Dockerfile --tag lamsid-api .`, then `trivy image lamsid-api`; `docker build --tag lamsid-web lamsid-web`, then `trivy image lamsid-web` |
+| [security](.github/workflows/security.yaml) | scans the lockfiles and the tree for vulnerabilities and secrets, daily as well, with the images of the latest release, so a new CVE fails it with no change of yours | `trivy fs --scanners vuln,secret .` |
+| [release](.github/workflows/release.yaml) | publishes the images and the release page, from a `vX.Y.Z` tag | `task test:scripts` |
+| [chart](.github/workflows/chart.yaml) | publishes the Helm chart, from a `chart-X.Y.Z` tag | `task test:scripts` |
 | [scorecard](.github/workflows/scorecard.yaml) | publishes the OpenSSF Scorecard results, never on a pull request | — |
 | [renovate](.github/workflows/renovate.yaml) | opens the dependency update pull requests | `npx --package renovate -- renovate --platform=local --dry-run=lookup` |
 
@@ -231,3 +236,29 @@ of them false updates it in the same pull request.
 - A pull request is green on CI, updates the documentation it affects, and carries one of the
   labels listed in [.github/release.yaml](.github/release.yaml) so it lands in the right section of
   the release notes.
+
+## Releasing
+
+[scripts/release.sh](scripts/release.sh) is the only supported way to cut a release, for a maintainer
+who can push to `main`. The application and the chart have versions of their own. It takes a version,
+or `--major`, `--minor` or `--patch`, and `--dry-run` reports without changing anything.
+
+```sh
+task release -- app --minor
+```
+
+bumps the API and the web app, commits, tags `vX.Y.Z` and asks before pushing. Nothing is published
+until the push: the `release` workflow then builds and scans the images, publishes them on GHCR and
+creates the release page, its notes drawn from the labels of the pull requests. An image that fails
+its scan holds both back.
+
+```sh
+task release -- chart --patch
+```
+
+does the same for the chart, tagged `chart-X.Y.Z`, which deploys the latest stable application release
+unless `--app-version` names another. The `chart` workflow publishes it, once the images of that
+release are on GHCR.
+
+A prerelease is cut with its full version, such as `app 1.0.0-rc1`: it publishes the images with no
+release page. A failed run is started again from its page, with no new tag.
