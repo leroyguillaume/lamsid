@@ -14,7 +14,7 @@ repos:
         # Compose's !reset and !override tags are unknown to its loader;
         # yamllint still checks the file. A Helm template is no YAML until
         # it is rendered.
-        exclude: ^(lamsid-web/e2e/docker-compose\.yaml$|charts/[^/]+/templates/)
+        exclude: ^((lamsid-web/e2e|lamsid-api/tests/postgres_tls)/docker-compose\.yaml$|charts/[^/]+/templates/)
       - id: check-toml
       - id: check-json
         # tsconfig files are JSONC (comments, trailing commas).

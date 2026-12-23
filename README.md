@@ -43,7 +43,7 @@ these environment variables:
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | — | PostgreSQL connection string |
+| `DATABASE_URL` | yes | — | PostgreSQL connection string; in production, [with TLS](#tls-to-postgresql) |
 | `BIND_ADDR` | no | `0.0.0.0:3000` | Address the HTTP server listens on |
 | `DB_MAX_CONNECTIONS` | no | `10` | Maximum number of connections in the database pool |
 | `LOG_FILTER` | no | `info` | [`tracing` filter directive](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html#directives), e.g. `info,lamsid_api=debug` |
@@ -72,6 +72,21 @@ The web image reads one:
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
 | `API_HOST` | no | `api:3000` | `host:port` of the API, to which nginx forwards `/api/` |
+
+#### TLS to PostgreSQL
+
+In production, end `DATABASE_URL` with `?sslmode=verify-full`: the connection is encrypted, and the
+API refuses a server whose certificate is not signed by a trusted CA or names another host.
+
+```text
+postgres://user:password@db.example.org:5432/lamsid?sslmode=verify-full&sslrootcert=/etc/lamsid/postgres-ca.crt
+```
+
+`sslrootcert` is the PEM file of a private CA, trusted on top of the system's roots; leave it out
+when a public CA signed the certificate. Without `sslmode`, the default is `prefer`, which never
+checks the certificate and falls back to an unencrypted connection when the server offers no TLS:
+keep it for a local server. `PGSSLMODE` and `PGSSLROOTCERT` set the same parameters for a URL that
+does not carry them.
 
 ### Usage
 
@@ -115,7 +130,8 @@ The sign-in page then offers "Continuer avec Keycloak". The users are those of
 The Helm chart in [charts/lamsid/](charts/lamsid/) runs the API and the web app. You provide the
 rest:
 
-- PostgreSQL 18 or later, accepting unencrypted connections: the API has no TLS towards it;
+- PostgreSQL 18 or later, [with TLS](#tls-to-postgresql); `api.caCerts` takes its CA when it is
+  private;
 - an S3 store;
 - an SMTP server;
 - both images: no registry holds them, so build them from their Dockerfiles and push them to one your

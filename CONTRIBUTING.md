@@ -78,7 +78,7 @@ provider of its own on a local port.
 task test
 ```
 
-`task test:api`, `task test:web`, `task test:chart` and `task test:e2e` run one suite each, and pass
+`task test:api`, `task test:postgres-tls`, `task test:web`, `task test:chart` and `task test:e2e` run one suite each, and pass
 what follows `--` to the test runner:
 
 ```sh
@@ -108,6 +108,10 @@ it.
   against PostgreSQL: [api.rs](lamsid-api/tests/api.rs) by resource, as a user, an admin or the
   super admin, and [schema.rs](lamsid-api/tests/schema.rs) the rules the schema enforces on its
   own.
+- **Database TLS tests** in [postgres_tls.rs](lamsid-api/tests/postgres_tls.rs) connect to a
+  PostgreSQL that refuses unencrypted connections, with its right CA, another one and a wrong host
+  name. `cargo test` alone ignores them: `task test:postgres-tls` needs Docker, and starts that
+  server beside the Compose one, with certificates made for the run, then removes it.
 - **Web tests** (Vitest and Testing Library) live in
   [lamsid-web/src/\_\_tests\_\_/](lamsid-web/src/__tests__/) and run in jsdom;
   [lamsid-web/pwa.test.ts](lamsid-web/pwa.test.ts) checks the web app manifest, the icons rendered

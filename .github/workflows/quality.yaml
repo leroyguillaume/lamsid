@@ -79,6 +79,9 @@ jobs:
       - name: run the API tests
         run: task test:api
 
+      - name: run the database TLS tests
+        run: task test:postgres-tls
+
   test-web:
     name: test (web)
     runs-on: ubuntu-26.04

@@ -122,7 +122,7 @@ api:
     port: 3000
   # -- PostgreSQL connection, version 18 or later. The database is external: the chart only hands its URL to the API.
   database:
-    # -- (string) Connection string, e.g. `postgres://user:password@host:5432/lamsid`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. The API speaks plain text to PostgreSQL: a server that requires TLS refuses it.
+    # -- (string) Connection string, e.g. `postgres://user:password@host:5432/lamsid?sslmode=verify-full`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. Without `sslmode`, the server's certificate is not checked and the connection may be unencrypted.
     url: ~
     # -- Read the connection string from a Secret you manage instead of `url`.
     existingSecret:
@@ -202,7 +202,7 @@ api:
     filter: info
     # -- Log format (`LOG_FORMAT`): `text` or `json`.
     format: text
-  # -- Extra CA certificates to trust for the S3 store, the SMTP server and the OpenID Connect provider, on top of the public roots of the image; supply only your private CA.
+  # -- Extra CA certificates to trust for PostgreSQL, the S3 store, the SMTP server and the OpenID Connect provider, on top of the public roots of the image; supply only your private CA.
   caCerts:
     # -- (string) Inline PEM bundle. Stored in a Secret and mounted. Ignored when `existing.name` is set.
     inline: ~
