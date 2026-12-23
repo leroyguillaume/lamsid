@@ -2,7 +2,7 @@
 # docker build --file lamsid-api/Dockerfile .
 
 # renovate: datasource=crate depName=cargo-chef
-ARG CARGO_CHEF_VERSION=0.1.78
+ARG CARGO_CHEF_VERSION=0.1.79
 
 FROM rust:1.100.1-alpine3.24@sha256:8dff9d92dbf2ec89a5f1dca2cc9f1e8fff245268023e8697a1c219c5c175f31d AS chef
 ARG CARGO_CHEF_VERSION
