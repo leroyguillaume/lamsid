@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { Api, attempt, newCredentials } from "./support/api";
 import { type SeededCourse, seedDarijaCourse } from "./support/course";
 import { env } from "./support/env";
-import { courseCard, signUp } from "./support/learner";
+import { courseCard, openCategory, signUp } from "./support/learner";
 
 let admin: Api;
 
@@ -26,7 +26,7 @@ async function completedBy(page: Page, course: SeededCourse): Promise<void> {
 	);
 	expect((await learner.enrollment(course.id)).completedAt).not.toBeNull();
 	await learner.dispose();
-	await page.reload();
+	await openCategory(page, "Darija algérienne");
 }
 
 function group(page: Page, name: string) {
@@ -46,20 +46,21 @@ test("a course back to draft leaves the catalogue", async ({
 	const newcomer = await browser.newContext({ baseURL: env.baseUrl });
 	const other = await newcomer.newPage();
 	await signUp(other, newCredentials("newcomer"));
+	await openCategory(other, "Darija algérienne");
 	await expect(
 		courseCard(group(other, "À commencer"), course.title),
 	).toBeVisible();
 
 	await admin.setStatus(course.id, "draft");
 	await other.reload();
-	await expect(other.getByRole("heading", { name: "Cours" })).toBeVisible();
+	await expect(other.getByRole("main")).toBeVisible();
 	await expect(courseCard(other, course.title)).toHaveCount(0);
 	await other.goto(`/courses/${course.id}`);
 	await expect(other.getByText("Introuvable.")).toBeVisible();
 	await newcomer.close();
 
 	await page.reload();
-	await expect(page.getByRole("heading", { name: "Cours" })).toBeVisible();
+	await expect(page.getByRole("main")).toBeVisible();
 	await expect(courseCard(page, course.title)).toHaveCount(0);
 });
 

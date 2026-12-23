@@ -7,8 +7,8 @@ import { RadioGroup } from "@/components/admin/Fields";
 import { Pager } from "@/components/admin/Pager";
 import { Icon } from "@/components/Icon";
 import { ErrorState, Loading } from "@/components/Status";
+import { courseCategory } from "@/learning/category";
 import { useResource } from "@/lib/useResource";
-import { courseLook } from "@/pages/CataloguePage";
 
 type StatusFilter = CourseStatus | "all";
 
@@ -77,7 +77,7 @@ export function CourseListPage() {
 										<div className="course-card__body">
 											<p className="course-card__title">{course.title}</p>
 											<p className="course-card__meta">
-												{t(`course.kind.${courseLook(course)}`)}
+												{t(`course.kind.${courseCategory(course)}`)}
 											</p>
 										</div>
 										<span

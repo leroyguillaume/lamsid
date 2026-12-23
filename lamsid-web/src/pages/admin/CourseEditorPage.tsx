@@ -13,8 +13,8 @@ import type { CourseDetail, CourseStatus } from "@/api/types";
 import { FormError } from "@/components/admin/Fields";
 import { Icon } from "@/components/Icon";
 import { ErrorState, Loading } from "@/components/Status";
+import { courseCategory } from "@/learning/category";
 import { useResource } from "@/lib/useResource";
-import { courseLook } from "@/pages/CataloguePage";
 
 export interface EditorContext {
 	course: CourseDetail;
@@ -140,7 +140,9 @@ export function CourseEditorPage() {
 					<Icon name="back" size={22} />
 				</Link>
 				<div className="editor-header__title">
-					<p className="muted">{t(`course.kind.${courseLook(course.data)}`)}</p>
+					<p className="muted">
+						{t(`course.kind.${courseCategory(course.data)}`)}
+					</p>
 					<h1 className="page-title">{course.data.title}</h1>
 				</div>
 				<StatusToggle {...context} />

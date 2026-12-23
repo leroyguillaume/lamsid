@@ -3,6 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { AdminPage } from "@/pages/AdminPage";
 import { AuthPage } from "@/pages/AuthPage";
 import { CataloguePage } from "@/pages/CataloguePage";
+import { CategoryPage } from "@/pages/CategoryPage";
 import { CoursePage } from "@/pages/CoursePage";
 import { DownloadsPage } from "@/pages/DownloadsPage";
 import { LessonPage } from "@/pages/LessonPage";
@@ -31,6 +32,7 @@ export function App() {
 			<Route element={<RequireSession />}>
 				<Route element={<AppShell />}>
 					<Route index element={<CataloguePage />} />
+					<Route path="/categories/:category" element={<CategoryPage />} />
 					<Route path="/profile" element={<ProfilePage />} />
 					<Route element={<RequireRole minimum="admin" />}>
 						<Route path="/admin/*" element={<AdminPage />} />

@@ -132,7 +132,7 @@ describe("downloads", () => {
 				screen
 					.getAllByRole("listitem")
 					.map((row) => within(row).getByRole("heading").textContent),
-			).toEqual(["Alphabet arabe", "Darija algérienne"]),
+			).toEqual(["Alphabet arabe", "Darija au quotidien"]),
 		);
 		const rows = screen.getAllByRole("listitem");
 		expect(
@@ -169,7 +169,7 @@ describe("downloads", () => {
 				screen
 					.getAllByRole("listitem")
 					.map((row) => within(row).getByRole("heading").textContent),
-			).toEqual(["Darija algérienne"]),
+			).toEqual(["Darija au quotidien"]),
 		);
 		expect(await getPackage(deleted.course.id)).toBeUndefined();
 	});

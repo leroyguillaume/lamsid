@@ -40,7 +40,16 @@ export async function signIn(page: Page, account: Credentials): Promise<void> {
 	).toBeVisible();
 }
 
-/** The course's card in the catalogue, or in one group of it. */
+/** Opens a category from the catalogue. */
+export async function openCategory(
+	page: Page,
+	name: "Arabe littéraire" | "Darija algérienne" | "Islam",
+): Promise<void> {
+	await page.getByRole("link", { name }).click();
+	await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+}
+
+/** The course's card in its category, or in one group of it. */
 export function courseCard(scope: Page | Locator, title: string): Locator {
 	return scope.getByRole("link").filter({ hasText: title });
 }

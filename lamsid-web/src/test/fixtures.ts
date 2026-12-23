@@ -236,7 +236,7 @@ export function darijaCourse(): CoursePackage {
 		{
 			kind: "arabic",
 			variant: "darija",
-			title: "Darija algérienne",
+			title: "Darija au quotidien",
 			description: "",
 		},
 		[
