@@ -243,7 +243,6 @@ test("the super admin writes and publishes a darija course and an islam course",
 	await expect(learnerPage.getByText("1 question")).toHaveCount(0);
 	await expect(learnerPage.getByText("4 questions")).toBeVisible();
 	await learnerPage.getByRole("button", { name: "Commencer ce cours" }).click();
-	await learnerPage.getByRole("link", { name: "Bonjour" }).click();
 	await expect(learnerPage.getByText("Ba", { exact: true })).toBeVisible();
 	await learnerPage.getByRole("button", { name: "Suivant" }).click();
 	await expect(learnerPage.getByText("wach rak?")).toBeVisible();
@@ -255,7 +254,6 @@ test("the super admin writes and publishes a darija course and an islam course",
 	await learnerPage.goto("/");
 	await courseCard(learnerPage, islam).click();
 	await learnerPage.getByRole("button", { name: "Commencer ce cours" }).click();
-	await learnerPage.getByRole("link", { name: "Al-Fatiha" }).click();
 	await expect(learnerPage.getByText("Lecture Warsh")).toBeVisible();
 	await expect(learnerPage.getByText("Sourate 1, verset 1")).toBeVisible();
 	await expect(learnerPage.getByText(/^بِسْمِ/)).toHaveAttribute("dir", "rtl");

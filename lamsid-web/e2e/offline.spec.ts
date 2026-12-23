@@ -59,6 +59,7 @@ test("a learner downloads a course, takes its quiz offline, and the attempt is s
 
 	await courseCard(page, course.title).click();
 	await page.getByRole("button", { name: "Commencer ce cours" }).click();
+	await page.getByRole("link", { name: "Quitter la leçon" }).click();
 	await page
 		.getByRole("button", { name: "Télécharger pour hors ligne" })
 		.click();

@@ -50,6 +50,7 @@ test("a deleted course leaves the learner's catalogue and device, and the XP ear
 
 	await courseCard(page, course.title).click();
 	await page.getByRole("button", { name: "Commencer ce cours" }).click();
+	await page.getByRole("link", { name: "Quitter la leçon" }).click();
 	await page
 		.getByRole("button", { name: "Télécharger pour hors ligne" })
 		.click();
