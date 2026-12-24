@@ -136,11 +136,32 @@ jobs:
       - name: install the web dependencies
         run: task deps
 
-      - name: install Chromium and its system libraries
-        working-directory: lamsid-web
-        run: npx playwright install --with-deps chromium
+      - name: set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The cache scopes are the ones build.yaml saves from main.
+      - name: build the API image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: lamsid-api/Dockerfile
+          load: true
+          tags: lamsid-api:e2e
+          cache-from: type=gha,scope=api-amd64
+
+      - name: build the web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: lamsid-web
+          file: lamsid-web/Dockerfile
+          load: true
+          tags: lamsid-web:e2e
+          cache-from: type=gha,scope=web-amd64
 
       - name: run the end-to-end tests
+        env:
+          LAMSID_E2E_API_IMAGE: lamsid-api:e2e
+          LAMSID_E2E_WEB_IMAGE: lamsid-web:e2e
         run: task test:e2e
 
       - name: upload the Playwright report

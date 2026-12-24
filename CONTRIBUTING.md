@@ -99,6 +99,8 @@ Mailpit, where the tests read the verification codes, and Keycloak, where they s
 that goes with the containers, and removes it once the tests end. All three are free ports, which
 the script prints (`LAMSID_E2E_PORT`, `LAMSID_E2E_MAILPIT_PORT` and `LAMSID_KEYCLOAK_PORT` fix
 them), so a run goes beside the development stack and beside runs from other worktrees.
+`LAMSID_E2E_API_IMAGE` and `LAMSID_E2E_WEB_IMAGE`, set together, name images already built to test
+instead.
 [lamsid-web/e2e/docker-compose.yaml](lamsid-web/e2e/docker-compose.yaml) holds those differences,
 and [lamsid-web/scripts/e2e.sh](lamsid-web/scripts/e2e.sh) draws a new super admin password for each
 run. A failed test keeps its trace in `lamsid-web/test-results/`: `npx playwright show-trace` opens
@@ -224,7 +226,8 @@ vulnerable range its parent still requires: `workbox-build`, which builds the se
 for `glob` 11, whose versions and their `minimatch` carry known advisories. Drop an override once
 the parent's own range reaches a fixed version.
 
-Only runs on `main` save the build caches.
+Only runs on `main` save the build caches. The end-to-end job saves none: it builds its images from
+the layers `build` cached.
 
 [.bestpractices.json](.bestpractices.json) proposes the answers of the
 [OpenSSF Best Practices](https://www.bestpractices.dev/en/criteria/0) form: a change that makes one

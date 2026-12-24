@@ -20,8 +20,10 @@ services:
       - 127.0.0.1:${LAMSID_E2E_MAILPIT_PORT:-}:8025
 
   api:
+    image: ${LAMSID_E2E_API_IMAGE}
     ports: !reset []
 
   web:
+    image: ${LAMSID_E2E_WEB_IMAGE}
     ports: !override
       - 127.0.0.1:${LAMSID_E2E_PORT}:8080
