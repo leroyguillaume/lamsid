@@ -53,7 +53,7 @@ jobs:
       packages: read
       security-events: write
     env:
-      IMAGE: ghcr.io/therealm-tech/lamsid-${{ matrix.target }}:${{ needs.latest-release.outputs.version }}
+      IMAGE: ghcr.io/leroyguillaume/lamsid-${{ matrix.target }}:${{ needs.latest-release.outputs.version }}
       TRIVY_USERNAME: ${{ github.actor }}
       TRIVY_PASSWORD: ${{ github.token }}
     steps:

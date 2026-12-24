@@ -9,7 +9,7 @@ authors = [
   "Guillaume Leroy <gleroy@therealm.tech>",
 ]
 license = "Apache-2.0"
-repository = "https://github.com/therealm-tech/lamsid"
+repository = "https://github.com/leroyguillaume/lamsid"
 version = "0.1.2"
 
 [workspace.lints.rust]

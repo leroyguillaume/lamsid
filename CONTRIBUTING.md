@@ -1,7 +1,7 @@
 # Contributing
 
 Bug reports and feature requests go to the
-[issue tracker](https://github.com/therealm-tech/lamsid/issues); a vulnerability is reported
+[issue tracker](https://github.com/leroyguillaume/lamsid/issues); a vulnerability is reported
 privately, as [SECURITY.md](SECURITY.md) describes. Pull requests are welcome: install the hooks,
 keep `pre-commit` and the tests green, and update the docs in the same pull request as the code.
 

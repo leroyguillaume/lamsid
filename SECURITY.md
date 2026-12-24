@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report it through GitHub's
-[private vulnerability reporting](https://github.com/therealm-tech/lamsid/security/advisories/new):
+[private vulnerability reporting](https://github.com/leroyguillaume/lamsid/security/advisories/new):
 only you and the maintainers see the report.
 
 Never open a public issue, pull request or discussion about a vulnerability: it would be disclosed
