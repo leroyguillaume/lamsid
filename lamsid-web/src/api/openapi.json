@@ -3,7 +3,7 @@
 	"info": {
 		"title": "Lamsid API",
 		"description": "Courses to learn Arabic and Islam. Every error is an RFC 9457 `application/problem+json` body whose `code` says what went wrong. Lists are paginated with `page` and `perPage`. Clients must ignore unknown fields.",
-		"version": "0.1.1"
+		"version": "0.1.2"
 	},
 	"paths": {
 		"/v1/users": {
