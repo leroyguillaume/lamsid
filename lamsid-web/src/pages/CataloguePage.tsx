@@ -77,7 +77,7 @@ export function CataloguePage() {
 					</span>
 				</div>
 			</header>
-			<main className="page">
+			<main className="page page--fill">
 				<ul className="category-doors">
 					{CATEGORIES.map((category) => (
 						<CategoryDoor
