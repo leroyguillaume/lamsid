@@ -345,6 +345,25 @@ impl Client<'_> {
         .id()
     }
 
+    /// Adds the letter bā'.
+    pub async fn letter(&self, lesson: &str) -> String {
+        self.post(
+            &format!("/v1/lessons/{lesson}/elements"),
+            json!({
+                "kind": "letter",
+                "character": "ب",
+                "name": "bā'",
+                "isolated": "ب",
+                "initial": "بـ",
+                "medial": "ـبـ",
+                "final": "ـب",
+            }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .id()
+    }
+
     /// Adds an `audio_to_translation` question about `source`.
     pub async fn question(&self, section: &str, source: &str) -> String {
         self.post(

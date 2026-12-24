@@ -350,6 +350,123 @@ async fn writes_a_quiz_question_with_its_choices(pool: PgPool) {
     assert_eq!(section["questions"], json!([]));
 }
 
+/// A `text_to_audio` question on the medial form of `source`.
+fn medial_question(source: &str, other: &str) -> Value {
+    json!({
+        "kind": "text_to_audio",
+        "sourceElementId": source,
+        "sourceForm": "medial",
+        "choices": [
+            { "elementId": source, "correct": true },
+            { "elementId": other, "correct": false },
+        ],
+    })
+}
+
+#[sqlx::test]
+async fn asks_for_the_audio_of_a_letter_form(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let letter = admin.letter(&lesson).await;
+    let other = admin.phrase(&lesson, "سلام").await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            medial_question(&letter, &other),
+        )
+        .await;
+
+    reply.expect(StatusCode::CREATED);
+    let question = reply.json();
+    assert_eq!(question["sourceForm"], "medial");
+    assert_eq!(question["source"]["medial"], "ـبـ");
+}
+
+#[sqlx::test]
+async fn clears_the_letter_form_when_the_question_changes_kind(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let letter = admin.letter(&lesson).await;
+    let other = admin.phrase(&lesson, "سلام").await;
+    let id = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            medial_question(&letter, &other),
+        )
+        .await
+        .id();
+
+    let reply = admin
+        .put(
+            &format!("/v1/questions/{id}"),
+            json!({
+                "kind": "audio_to_text",
+                "sourceElementId": letter,
+                "choices": [
+                    { "text": "ـبـ", "correct": true },
+                    { "text": "ـتـ", "correct": false },
+                ],
+            }),
+        )
+        .await;
+
+    reply.expect(StatusCode::OK);
+    assert!(reply.json()["sourceForm"].is_null());
+}
+
+#[sqlx::test]
+async fn refuses_a_letter_form_outside_a_letter_to_audio_question(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let letter = admin.letter(&lesson).await;
+    let phrase = admin.phrase(&lesson, "سلام").await;
+    let audio_to_text = json!({
+        "kind": "audio_to_text",
+        "sourceElementId": letter,
+        "sourceForm": "medial",
+        "choices": [{ "text": "ـبـ", "correct": true }, { "text": "ـتـ", "correct": false }],
+    });
+
+    for body in [medial_question(&phrase, &letter), audio_to_text] {
+        let reply = admin
+            .post(&format!("/v1/sections/{section}/questions"), body.clone())
+            .await;
+
+        reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(reply.json()["errors"][0]["field"], "sourceForm", "{body}");
+    }
+}
+
+#[sqlx::test]
+async fn keeps_an_element_a_letter_while_a_question_shows_its_form(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let letter = admin.letter(&lesson).await;
+    let other = admin.phrase(&lesson, "سلام").await;
+    admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            medial_question(&letter, &other),
+        )
+        .await
+        .expect(StatusCode::CREATED);
+
+    let reply = admin
+        .put(
+            &format!("/v1/elements/{letter}"),
+            json!({ "kind": "phrase", "arabic": "ب", "translation": "b" }),
+        )
+        .await;
+
+    reply.expect(StatusCode::CONFLICT);
+    assert_eq!(reply.code(), "element_in_use");
+}
+
 #[sqlx::test]
 async fn keeps_quiz_elements_inside_the_course_and_out_of_texts(pool: PgPool) {
     let app = TestApp::new(pool);

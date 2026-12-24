@@ -4635,6 +4635,17 @@
 						"description": "A `letter`, `phrase` or `verse` of the same course.",
 						"type": "string",
 						"format": "uuid"
+					},
+					"sourceForm": {
+						"description": "The form a `text_to_audio` question shows of a `letter`, its character\nwhen null. Null for any other question.",
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LetterForm"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"example": {
@@ -5084,6 +5095,15 @@
 					"final"
 				]
 			},
+			"LetterForm": {
+				"description": "A form a letter takes inside a word.",
+				"type": "string",
+				"enum": [
+					"initial",
+					"medial",
+					"final"
+				]
+			},
 			"NoFilter": {
 				"description": "The filters of a list that has none.",
 				"type": "object"
@@ -5398,6 +5418,17 @@
 						"allOf": [
 							{
 								"$ref": "#/components/schemas/ElementResponse"
+							}
+						]
+					},
+					"sourceForm": {
+						"description": "The form to show of the source letter, its character when null.",
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LetterForm"
+							},
+							{
+								"type": "null"
 							}
 						]
 					}
@@ -5869,6 +5900,17 @@
 						"description": "A `letter`, `phrase` or `verse` of the same course.",
 						"type": "string",
 						"format": "uuid"
+					},
+					"sourceForm": {
+						"description": "The form a `text_to_audio` question shows of a `letter`, its character\nwhen null. Null for any other question.",
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/LetterForm"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				},
 				"required": [

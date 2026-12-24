@@ -7,6 +7,7 @@ import type {
 	ElementKind,
 	ElementRequest,
 	LessonElement,
+	LetterForm,
 	Question,
 	QuestionKind,
 	QuestionRequest,
@@ -281,6 +282,8 @@ export interface ChoiceDraft {
 export interface QuestionDraft {
 	kind: QuestionKind;
 	sourceElementId: string;
+	/** The form shown of a letter, its character when empty. */
+	sourceForm: LetterForm | "";
 	choices: ChoiceDraft[];
 }
 
@@ -297,12 +300,14 @@ export function questionDraft(question?: Question): QuestionDraft {
 		return {
 			kind: "audio_to_text",
 			sourceElementId: "",
+			sourceForm: "",
 			choices: [emptyChoice(), emptyChoice()],
 		};
 	}
 	return {
 		kind: question.kind,
 		sourceElementId: question.source.id,
+		sourceForm: question.sourceForm ?? "",
 		choices: question.choices.map((choice) => ({
 			key: newId(),
 			text: choice.text ?? "",
@@ -320,6 +325,14 @@ export function playsSource(kind: QuestionKind): boolean {
 /** Whether the question's choices are audios of elements rather than texts. */
 export function audioChoices(kind: QuestionKind): boolean {
 	return kind === "text_to_audio";
+}
+
+/** Whether the question can show one of its source's forms: a letter's, to match with an audio. */
+export function showsForm(
+	kind: QuestionKind,
+	source: LessonElement | undefined,
+): boolean {
+	return kind === "text_to_audio" && source?.kind === "letter";
 }
 
 export function validateQuestion(
@@ -365,6 +378,7 @@ export function questionRequest(draft: QuestionDraft): QuestionRequest {
 	return {
 		kind: draft.kind,
 		sourceElementId: draft.sourceElementId,
+		sourceForm: draft.sourceForm || null,
 		choices: draft.choices.map(
 			(choice): ChoiceRequest =>
 				audioChoices(draft.kind)

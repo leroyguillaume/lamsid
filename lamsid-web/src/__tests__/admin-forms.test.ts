@@ -166,6 +166,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "audio_to_translation",
 			sourceElementId: silent.id,
+			sourceForm: "",
 			choices: [choice({ text: "Merci" }), choice({ text: "Bonjour" })],
 		};
 		expect(validateQuestion(draft, elements)).toEqual({
@@ -182,6 +183,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "text_to_translation",
 			sourceElementId: silent.id,
+			sourceForm: "",
 			choices: [choice({ text: "Comment vas-tu ?", correct: true }), choice()],
 		};
 		expect(validateQuestion(draft, elements)).toEqual({
@@ -193,6 +195,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "text_to_audio",
 			sourceElementId: voiced.id,
+			sourceForm: "",
 			choices: [
 				choice({ elementId: voiced.id, correct: true, text: "ignored" }),
 				choice({ elementId: silent.id }),
@@ -211,6 +214,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "audio_to_text",
 			sourceElementId: voiced.id,
+			sourceForm: "",
 			choices: [
 				choice({ text: " صَحَّا ", correct: true, elementId: "stale" }),
 				choice({ text: "سَلَام" }),
@@ -220,6 +224,7 @@ describe("question form", () => {
 		expect(questionRequest(draft)).toEqual({
 			kind: "audio_to_text",
 			sourceElementId: voiced.id,
+			sourceForm: null,
 			choices: [
 				{ correct: true, text: "صَحَّا" },
 				{ correct: false, text: "سَلَام" },

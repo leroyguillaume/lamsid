@@ -14,7 +14,7 @@ use super::{
         VerseContent,
     },
     error::AppError,
-    questions::{QuestionChoiceResponse, QuestionKind, QuestionResponse},
+    questions::{LetterForm, QuestionChoiceResponse, QuestionKind, QuestionResponse},
     users::Role,
 };
 
@@ -449,6 +449,7 @@ struct QuestionRow {
     section_id: Uuid,
     kind: QuestionKind,
     source_element_id: Uuid,
+    source_form: Option<LetterForm>,
 }
 
 #[derive(FromRow)]
@@ -470,7 +471,7 @@ pub async fn load_section_questions(
     section_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Vec<QuestionResponse>>, AppError> {
     let questions: Vec<QuestionRow> = sqlx::query_as(
-        "SELECT id, section_id, kind, source_element_id FROM questions \
+        "SELECT id, section_id, kind, source_element_id, source_form FROM questions \
          WHERE section_id = ANY($1) ORDER BY section_id, position",
     )
     .bind(section_ids)
@@ -528,6 +529,7 @@ pub async fn load_section_questions(
                 section_id: question.section_id,
                 kind: question.kind,
                 source,
+                source_form: question.source_form,
                 choices: choices_by_question.remove(&question.id).unwrap_or_default(),
             });
     }

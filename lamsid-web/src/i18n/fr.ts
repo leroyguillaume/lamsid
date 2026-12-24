@@ -376,6 +376,7 @@ export const fr = {
 				audio_to_translation: "Audio → traduction",
 			},
 			source: "Élément source",
+			form: "Forme",
 			pickElement: "Choisir un élément",
 			choices: "Choix",
 			choice: "Choix {{number}}",

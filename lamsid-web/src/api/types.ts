@@ -17,6 +17,7 @@ export type LessonElement = Schemas["ElementResponse"];
 export type Audio = Schemas["AudioResponse"];
 export type Question = Schemas["QuestionResponse"];
 export type QuestionKind = Schemas["QuestionKind"];
+export type LetterForm = Schemas["LetterForm"];
 export type Choice = Schemas["QuestionChoiceResponse"];
 export type CoursePackage = Schemas["CoursePackageResponse"];
 export type PackageSection = Schemas["PackageSectionResponse"];

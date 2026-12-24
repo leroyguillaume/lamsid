@@ -43,6 +43,28 @@ async function takeAlphabetQuiz(user: UserEvent, wrong = 0) {
 }
 
 describe("quiz", () => {
+	it("shows the form of the letter whose audio it asks for", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		const section = course.sections[0];
+		const asked = section?.questions[1];
+		if (!section || !asked) {
+			throw new Error("no question");
+		}
+		section.questions = [{ ...asked, sourceForm: "medial" }];
+		publish(fake, course);
+
+		renderApp(`/sections/${section.id}/quiz`);
+
+		expect(await screen.findByText("ـاـ")).toBeInTheDocument();
+		expect(
+			screen.getByRole("heading", {
+				name: fr.quiz.prompt.text_to_audio_letter,
+			}),
+		).toBeInTheDocument();
+	});
+
 	it("asks each kind of question and scores a pass", async () => {
 		const fake = fakeApi();
 		signedIn(fake);
