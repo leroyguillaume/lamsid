@@ -4,7 +4,7 @@
 
 # Lamsid
 
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/therealm-tech/lamsid/badge)](https://scorecard.dev/viewer/?uri=github.com/therealm-tech/lamsid)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/leroyguillaume/lamsid/badge)](https://scorecard.dev/viewer/?uri=github.com/leroyguillaume/lamsid)
 
 Learn Arabic and Islam, course by course: a web app that installs on a phone and works offline.
 
@@ -29,7 +29,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and the reasoning behind i
 ### Installation
 
 ```sh
-git clone https://github.com/therealm-tech/lamsid.git
+git clone https://github.com/leroyguillaume/lamsid.git
 ```
 
 ```sh
@@ -168,7 +168,7 @@ ingress:
 ```
 
 ```sh
-helm upgrade --install lamsid oci://ghcr.io/therealm-tech/charts/lamsid --version 0.2.0 --namespace lamsid --values values.yaml
+helm upgrade --install lamsid oci://ghcr.io/leroyguillaume/charts/lamsid --version 0.2.0 --namespace lamsid --values values.yaml
 ```
 
 The chart deploys the images of the application release it was made for, its `appVersion`.
@@ -177,18 +177,18 @@ The chart and the images are attested: [`gh`](https://cli.github.com) checks tha
 CI built them, and from which commit.
 
 ```sh
-gh attestation verify oci://ghcr.io/therealm-tech/charts/lamsid:0.2.0 --repo therealm-tech/lamsid
+gh attestation verify oci://ghcr.io/leroyguillaume/charts/lamsid:0.2.0 --repo leroyguillaume/lamsid
 ```
 
 ```sh
-gh attestation verify oci://ghcr.io/therealm-tech/lamsid-api:0.1.1 --repo therealm-tech/lamsid
+gh attestation verify oci://ghcr.io/leroyguillaume/lamsid-api:0.1.1 --repo leroyguillaume/lamsid
 ```
 
 ```sh
-gh attestation verify oci://ghcr.io/therealm-tech/lamsid-web:0.1.1 --repo therealm-tech/lamsid
+gh attestation verify oci://ghcr.io/leroyguillaume/lamsid-web:0.1.1 --repo leroyguillaume/lamsid
 ```
 
-Each [release](https://github.com/therealm-tech/lamsid/releases) also carries, for each image, the
+Each [release](https://github.com/leroyguillaume/lamsid/releases) also carries, for each image, the
 list of what it contains (`.cdx.json`, a CycloneDX SBOM) and its attestation (`.sigstore.json`),
 which `gh attestation verify` reads with `--bundle` in place of GitHub's API.
 

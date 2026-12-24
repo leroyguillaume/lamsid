@@ -6,10 +6,10 @@ version: 0.2.0
 appVersion: "0.1.1"
 # The pods' `preStop.sleep` hook is on by default from 1.30.
 kubeVersion: ">=1.30.0-0"
-home: https://github.com/therealm-tech/lamsid
-icon: https://raw.githubusercontent.com/therealm-tech/lamsid/main/lamsid-web/public/logo.svg
+home: https://github.com/leroyguillaume/lamsid
+icon: https://raw.githubusercontent.com/leroyguillaume/lamsid/main/lamsid-web/public/logo.svg
 sources:
-  - https://github.com/therealm-tech/lamsid
+  - https://github.com/leroyguillaume/lamsid
 maintainers:
   - name: Guillaume Leroy
     email: gleroy@therealm.tech

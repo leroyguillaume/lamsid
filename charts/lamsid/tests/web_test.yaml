@@ -49,7 +49,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/therealm-tech/lamsid-web:1.2.3
+          value: ghcr.io/leroyguillaume/lamsid-web:1.2.3
       - equal:
           path: spec.revisionHistoryLimit
           value: 0

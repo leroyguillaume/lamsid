@@ -63,7 +63,7 @@ jobs:
       attestations: write
       artifact-metadata: write
     env:
-      IMAGE: ghcr.io/therealm-tech/lamsid-${{ matrix.target }}
+      IMAGE: ghcr.io/leroyguillaume/lamsid-${{ matrix.target }}
       RELEASE: lamsid-${{ matrix.target }}-${{ needs.version.outputs.version }}
     steps:
       - name: check out the repository

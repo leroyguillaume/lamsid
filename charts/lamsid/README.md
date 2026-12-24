@@ -9,9 +9,9 @@ ServiceAccount, and routes traffic to the web app through an optional Ingress or
 HTTPRoute. PostgreSQL, the S3 store and the SMTP server are not part of it.
 
 The install commands are in the
-[Lamsid README](https://github.com/therealm-tech/lamsid#deployment-on-kubernetes), and the
+[Lamsid README](https://github.com/leroyguillaume/lamsid#deployment-on-kubernetes), and the
 application's design in its
-[ARCHITECTURE.md](https://github.com/therealm-tech/lamsid/blob/main/ARCHITECTURE.md).
+[ARCHITECTURE.md](https://github.com/leroyguillaume/lamsid/blob/main/ARCHITECTURE.md).
 
 ## Configuration
 
@@ -63,8 +63,8 @@ application's design in its
 | api.database.existingSecret.name | string | `nil` | Name of the Secret. Set → takes precedence over `url`. |
 | api.database.maxConnections | int | `10` | Size of the connection pool of each replica (`DB_MAX_CONNECTIONS`); the database must accept `replicaCount` times this many connections. |
 | api.database.url | string | `nil` | Connection string, e.g. `postgres://user:password@host:5432/lamsid?sslmode=verify-full`. Stored in a generated Secret. Ignored when `existingSecret.name` is set. Without `sslmode`, the server's certificate is not checked and the connection may be unencrypted. |
-| api.image | object | `{"repository":"ghcr.io/therealm-tech/lamsid-api"}` | Image of the API. |
-| api.image.repository | string | `"ghcr.io/therealm-tech/lamsid-api"` | Image repository of the API. |
+| api.image | object | `{"repository":"ghcr.io/leroyguillaume/lamsid-api"}` | Image of the API. |
+| api.image.repository | string | `"ghcr.io/leroyguillaume/lamsid-api"` | Image repository of the API. |
 | api.insecureCookies | bool | `false` | Set the cookies without `Secure` (`INSECURE_COOKIES`), for browsers that reach the web app over plain HTTP. Leave it `false` when it is served over HTTPS. |
 | api.livenessProbe | object | `{"httpGet":{"path":"/docs"}}` | Probe restarting a container that stops answering. |
 | api.livenessProbe.httpGet | object | `{"path":"/docs"}` | HTTP request the probe sends. |
@@ -183,8 +183,8 @@ application's design in its
 | ingress.hosts | list | `[]` | Host names served, e.g. `- lamsid.example.com`. Empty → every host. |
 | ingress.tls | list | `[]` | TLS settings, as `- secretName: <secret>` with its `hosts`. |
 | web | object | See its keys below. | The web (`lamsid-web`): nginx serving the front end and proxying `/api/` to the API Service. |
-| web.image | object | `{"repository":"ghcr.io/therealm-tech/lamsid-web"}` | Image of the web app. |
-| web.image.repository | string | `"ghcr.io/therealm-tech/lamsid-web"` | Image repository of the web app. |
+| web.image | object | `{"repository":"ghcr.io/leroyguillaume/lamsid-web"}` | Image of the web app. |
+| web.image.repository | string | `"ghcr.io/leroyguillaume/lamsid-web"` | Image repository of the web app. |
 | web.resources | object | `{"limits":{"ephemeral-storage":"256Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"64Mi","memory":"32Mi"}}` | Resources of the web container. Its `emptyDir` volumes count against the ephemeral storage. |
 | web.resources.limits | object | `{"ephemeral-storage":"256Mi","memory":"128Mi"}` | Resource caps; CPU is deliberately left unlimited. |
 | web.resources.limits.ephemeral-storage | string | `"256Mi"` | Ephemeral storage cap. |

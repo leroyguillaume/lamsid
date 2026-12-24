@@ -111,7 +111,7 @@ api:
   # -- Image of the API.
   image:
     # -- Image repository of the API.
-    repository: ghcr.io/therealm-tech/lamsid-api
+    repository: ghcr.io/leroyguillaume/lamsid-api
   # -- ServiceAccount of the API.
   serviceAccount:
     # -- (string) Name of the ServiceAccount. Unset → `<fullname>-api`.
@@ -245,7 +245,7 @@ web:
   # -- Image of the web app.
   image:
     # -- Image repository of the web app.
-    repository: ghcr.io/therealm-tech/lamsid-web
+    repository: ghcr.io/leroyguillaume/lamsid-web
   # -- ServiceAccount of the web app.
   serviceAccount:
     # -- (string) Name of the ServiceAccount. Unset → `<fullname>-web`.

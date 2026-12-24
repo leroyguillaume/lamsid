@@ -554,7 +554,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/therealm-tech/lamsid-api:1.2.3
+          value: ghcr.io/leroyguillaume/lamsid-api:1.2.3
       - equal:
           path: spec.revisionHistoryLimit
           value: 0
@@ -588,7 +588,7 @@ tests:
           value: 0
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/therealm-tech/lamsid-api:1.0.0
+          value: ghcr.io/leroyguillaume/lamsid-api:1.0.0
       - equal:
           path: spec.template.spec.securityContext.fsGroup
           value: 70000
