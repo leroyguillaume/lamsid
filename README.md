@@ -168,7 +168,7 @@ ingress:
 ```
 
 ```sh
-helm upgrade --install lamsid oci://ghcr.io/therealm-tech/charts/lamsid --version 0.1.0 --namespace lamsid --values values.yaml
+helm upgrade --install lamsid oci://ghcr.io/therealm-tech/charts/lamsid --version 0.2.0 --namespace lamsid --values values.yaml
 ```
 
 The chart deploys the images of the application release it was made for, its `appVersion`.
@@ -177,15 +177,15 @@ The chart and the images are attested: [`gh`](https://cli.github.com) checks tha
 CI built them, and from which commit.
 
 ```sh
-gh attestation verify oci://ghcr.io/therealm-tech/charts/lamsid:0.1.0 --repo therealm-tech/lamsid
+gh attestation verify oci://ghcr.io/therealm-tech/charts/lamsid:0.2.0 --repo therealm-tech/lamsid
 ```
 
 ```sh
-gh attestation verify oci://ghcr.io/therealm-tech/lamsid-api:0.1.0 --repo therealm-tech/lamsid
+gh attestation verify oci://ghcr.io/therealm-tech/lamsid-api:0.1.1 --repo therealm-tech/lamsid
 ```
 
 ```sh
-gh attestation verify oci://ghcr.io/therealm-tech/lamsid-web:0.1.0 --repo therealm-tech/lamsid
+gh attestation verify oci://ghcr.io/therealm-tech/lamsid-web:0.1.1 --repo therealm-tech/lamsid
 ```
 
 Each [release](https://github.com/therealm-tech/lamsid/releases) also carries, for each image, the
