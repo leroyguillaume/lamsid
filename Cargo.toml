@@ -10,7 +10,7 @@ authors = [
 ]
 license = "Apache-2.0"
 repository = "https://github.com/therealm-tech/lamsid"
-version = "0.1.0"
+version = "0.1.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
