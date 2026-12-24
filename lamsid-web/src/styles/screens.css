@@ -26,6 +26,10 @@
 	padding: var(--space-2) var(--space-4) var(--space-5);
 }
 
+.page--fill {
+	flex: 1;
+}
+
 .category--literary {
 	--category-soft: var(--color-primary-soft);
 	--category-ink: var(--color-primary);
@@ -41,10 +45,20 @@
 	--category-ink: var(--color-blue-text);
 }
 
+/* The doors share the height left on the screen, so that a phone shows all three
+   without scrolling; a taller screen would stretch them, so it sets their height. */
 .category-doors {
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	flex: 1;
+	grid-auto-rows: 1fr;
 	gap: var(--space-4);
+}
+
+@media (min-height: 56rem) {
+	.category-doors {
+		flex: none;
+		grid-auto-rows: minmax(11rem, auto);
+	}
 }
 
 .category-door {
@@ -52,7 +66,7 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3);
-	min-height: 11rem;
+	height: 100%;
 	padding: var(--space-5);
 	border-radius: var(--radius-lg);
 	background: var(--category-soft);
@@ -286,7 +300,6 @@
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	min-height: 100dvh;
 }
 
 .flow__header {
