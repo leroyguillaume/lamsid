@@ -839,6 +839,11 @@ export interface components {
              * @description A `letter`, `phrase` or `verse` of the same course.
              */
             sourceElementId: string;
+            /**
+             * @description The form a `text_to_audio` question shows of a `letter`, its character
+             *     when null. Null for any other question.
+             */
+            sourceForm?: components["schemas"]["LetterForm"] | null;
         };
         /** @description Attempts at quizzes, queued while offline, sent in one batch. */
         CreateQuizAttemptsRequest: {
@@ -967,6 +972,11 @@ export interface components {
             /** @description The letter's name, as it is said: `bā'`. */
             name: string;
         };
+        /**
+         * @description A form a letter takes inside a word.
+         * @enum {string}
+         */
+        LetterForm: "initial" | "medial" | "final";
         /** @description The filters of a list that has none. */
         NoFilter: Record<string, never>;
         OidcOptionResponse: {
@@ -1080,6 +1090,8 @@ export interface components {
              *     shown without loading its lesson.
              */
             source: components["schemas"]["ElementResponse"];
+            /** @description The form to show of the source letter, its character when null. */
+            sourceForm?: components["schemas"]["LetterForm"] | null;
         };
         /** @description Either way the client drops the attempt from its queue. */
         QuizAttemptOutcome: "recorded" | "section_not_found";
@@ -1249,6 +1261,11 @@ export interface components {
              * @description A `letter`, `phrase` or `verse` of the same course.
              */
             sourceElementId: string;
+            /**
+             * @description The form a `text_to_audio` question shows of a `letter`, its character
+             *     when null. Null for any other question.
+             */
+            sourceForm?: components["schemas"]["LetterForm"] | null;
         };
         /** @description Every section of the course, each once, in the new order. */
         UpdateSectionOrderRequest: {

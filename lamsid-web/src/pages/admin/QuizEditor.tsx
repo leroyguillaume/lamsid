@@ -106,6 +106,11 @@ export function QuizEditor() {
 								<span className="chip chip--green">
 									{t(`admin.quiz.kinds.${question.kind}`)}
 								</span>
+								{question.sourceForm ? (
+									<span className="chip chip--muted">
+										{t(`lesson.forms.${question.sourceForm}`)}
+									</span>
+								) : null}
 								<span className="element-card__summary">
 									<ElementSummary element={question.source} />
 								</span>

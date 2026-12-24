@@ -196,6 +196,7 @@ function questionFrom(
 		sectionId,
 		kind: body.kind,
 		source,
+		sourceForm: body.sourceForm ?? null,
 		choices: body.choices.map((choice) =>
 			body.kind === "text_to_audio"
 				? {

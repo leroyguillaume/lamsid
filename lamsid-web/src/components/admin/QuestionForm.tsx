@@ -10,12 +10,14 @@ import {
 	type QuestionDraft,
 	questionDraft,
 	questionRequest,
+	showsForm,
 	validateQuestion,
 } from "@/admin/forms";
 import { problemText } from "@/admin/problems";
 import { useAction } from "@/admin/useAction";
 import type {
 	LessonElement,
+	LetterForm,
 	Question,
 	QuestionKind,
 	QuestionRequest,
@@ -30,6 +32,8 @@ const KINDS: readonly QuestionKind[] = [
 	"text_to_translation",
 	"audio_to_translation",
 ];
+
+const FORMS: readonly LetterForm[] = ["initial", "medial", "final"];
 
 /** The elements of a lesson of the course, to pick a source or an audio among. */
 export interface ElementGroup {
@@ -109,15 +113,24 @@ export function QuestionForm({
 }: QuestionFormProps) {
 	const { t } = useTranslation();
 	const kindId = useId();
+	const formId = useId();
 	const correctName = useId();
 	const [initial] = useState(() => questionDraft(question));
 	const [kind, setKind] = useState(initial.kind);
 	const [sourceElementId, setSource] = useState(initial.sourceElementId);
+	const [sourceForm, setSourceForm] = useState(initial.sourceForm);
 	const [choices, dispatch] = useReducer(choicesReducer, initial.choices);
 	const [checked, setChecked] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const { busy, message, fieldProblems, run } = useAction();
-	const draft: QuestionDraft = { kind, sourceElementId, choices };
+	const source = elements.get(sourceElementId);
+	const formShown = showsForm(kind, source);
+	const draft: QuestionDraft = {
+		kind,
+		sourceElementId,
+		sourceForm: formShown ? sourceForm : "",
+		choices,
+	};
 	const problems = {
 		...fieldProblems,
 		...(checked ? validateQuestion(draft, elements) : {}),
@@ -126,7 +139,6 @@ export function QuestionForm({
 		const problem = problems[key];
 		return problem ? problemText(t, problem) : undefined;
 	};
-	const source = elements.get(sourceElementId);
 	const touched = () => setSaved(false);
 
 	const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -185,6 +197,28 @@ export function QuestionForm({
 						/>
 					) : null}
 				</div>
+				{formShown ? (
+					<div className="field">
+						<label htmlFor={formId}>{t("admin.quiz.form")}</label>
+						<select
+							id={formId}
+							value={sourceForm}
+							onChange={(event) => {
+								setSourceForm(
+									FORMS.find((form) => form === event.target.value) ?? "",
+								);
+								touched();
+							}}
+						>
+							<option value="">{t("lesson.forms.isolated")}</option>
+							{FORMS.map((form) => (
+								<option key={form} value={form}>
+									{t(`lesson.forms.${form}`)}
+								</option>
+							))}
+						</select>
+					</div>
+				) : null}
 			</div>
 			<fieldset className="choices-editor">
 				<legend className="choices-editor__legend">

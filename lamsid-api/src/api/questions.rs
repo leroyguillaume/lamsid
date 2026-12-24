@@ -33,6 +33,16 @@ pub enum QuestionKind {
     AudioToTranslation,
 }
 
+/// A form a letter takes inside a word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum LetterForm {
+    Initial,
+    Medial,
+    Final,
+}
+
 /// A choice is a `text`, or, in a `text_to_audio` question, the audio of an
 /// element of the same course, named by `elementId`.
 #[derive(Debug, Serialize, Deserialize, JsonSchema, Validate)]
@@ -70,6 +80,9 @@ pub struct CreateQuestionRequest {
     pub kind: QuestionKind,
     /// A `letter`, `phrase` or `verse` of the same course.
     pub source_element_id: Uuid,
+    /// The form a `text_to_audio` question shows of a `letter`, its character
+    /// when null. Null for any other question.
+    pub source_form: Option<LetterForm>,
     /// Exactly one is correct.
     #[validate(length(min = 2, max = 6), nested)]
     pub choices: Vec<QuestionChoiceRequest>,
@@ -83,6 +96,9 @@ pub struct UpdateQuestionRequest {
     pub kind: QuestionKind,
     /// A `letter`, `phrase` or `verse` of the same course.
     pub source_element_id: Uuid,
+    /// The form a `text_to_audio` question shows of a `letter`, its character
+    /// when null. Null for any other question.
+    pub source_form: Option<LetterForm>,
     /// Exactly one is correct.
     #[validate(length(min = 2, max = 6), nested)]
     pub choices: Vec<QuestionChoiceRequest>,
@@ -122,6 +138,8 @@ pub struct QuestionResponse {
     /// The element the question is about, whole, so that the question can be
     /// shown without loading its lesson.
     pub source: ElementResponse,
+    /// The form to show of the source letter, its character when null.
+    pub source_form: Option<LetterForm>,
     /// In the order the admin wrote them.
     pub choices: Vec<QuestionChoiceResponse>,
 }
@@ -180,6 +198,7 @@ pub fn routes() -> ApiRouter<AppState> {
 struct QuestionContent<'a> {
     kind: QuestionKind,
     source_element_id: Uuid,
+    source_form: Option<LetterForm>,
     choices: &'a [QuestionChoiceRequest],
 }
 
@@ -220,6 +239,11 @@ async fn write_question(
         "sourceElementId",
     )
     .await?;
+    if content.source_form.is_some()
+        && (content.kind != QuestionKind::TextToAudio || source_kind != "letter")
+    {
+        return Err(AppError::invalid_field("sourceForm", "not_allowed"));
+    }
     let mut choice_kinds = Vec::with_capacity(content.choices.len());
     for (index, choice) in content.choices.iter().enumerate() {
         choice_kinds.push(match choice.element_id {
@@ -242,13 +266,14 @@ async fn write_question(
         .execute(&mut *conn)
         .await?;
     sqlx::query(
-        "UPDATE questions SET kind = $2, source_element_id = $3, source_element_kind = $4 \
-         WHERE id = $1",
+        "UPDATE questions SET kind = $2, source_element_id = $3, source_element_kind = $4, \
+         source_form = $5 WHERE id = $1",
     )
     .bind(question_id)
     .bind(content.kind)
     .bind(content.source_element_id)
     .bind(&source_kind)
+    .bind(content.source_form)
     .execute(&mut *conn)
     .await?;
     for (position, (choice, element_kind)) in content.choices.iter().zip(choice_kinds).enumerate() {
@@ -304,6 +329,7 @@ async fn create_question(
         &QuestionContent {
             kind: body.kind,
             source_element_id: body.source_element_id,
+            source_form: body.source_form,
             choices: &body.choices,
         },
     )
@@ -337,6 +363,7 @@ async fn update_question(
         &QuestionContent {
             kind: body.kind,
             source_element_id: body.source_element_id,
+            source_form: body.source_form,
             choices: &body.choices,
         },
     )
@@ -385,6 +412,7 @@ mod tests {
         CreateQuestionRequest {
             kind,
             source_element_id: Uuid::nil(),
+            source_form: None,
             choices,
         }
     }

@@ -318,6 +318,7 @@ async fn update_element(
             Some(
                 "audios_element_kind_check"
                 | "questions_source_element_kind_check"
+                | "questions_source_form_check"
                 | "choices_answer_check",
             ) => AppError::new(ProblemCode::ElementInUse),
             _ => AppError::from(error),

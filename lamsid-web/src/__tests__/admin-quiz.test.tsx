@@ -120,6 +120,51 @@ describe("quiz editor", () => {
 		);
 	});
 
+	it("asks for the audio of a letter's medial form", async () => {
+		const { user, section } = openQuiz(alphabetCourse());
+		await user.click(
+			await screen.findByRole("button", { name: fr.admin.quiz.add }),
+		);
+		await user.selectOptions(
+			screen.getByLabelText(fr.admin.quiz.kind),
+			fr.admin.quiz.kinds.text_to_audio,
+		);
+		await user.selectOptions(
+			screen.getByLabelText(fr.admin.quiz.source),
+			"ب · Bā’",
+		);
+		await user.selectOptions(
+			screen.getByLabelText(fr.admin.quiz.form),
+			fr.lesson.forms.medial,
+		);
+		await user.selectOptions(screen.getByLabelText("Choix 1"), "ب · Bā’");
+		await user.selectOptions(screen.getByLabelText("Choix 2"), "ا · Alif");
+		await user.click(screen.getByLabelText("Bonne réponse : choix 1"));
+
+		await user.click(screen.getByRole("button", { name: fr.admin.save }));
+
+		await waitFor(() => expect(section.questions).toHaveLength(6));
+		expect(section.questions[5]).toMatchObject({
+			kind: "text_to_audio",
+			source: { character: "ب" },
+			sourceForm: "medial",
+		});
+	});
+
+	it("offers no form outside a letter-to-audio question", async () => {
+		const { user } = openQuiz(alphabetCourse());
+		await user.click(
+			await screen.findByRole("button", { name: fr.admin.quiz.add }),
+		);
+
+		await user.selectOptions(
+			screen.getByLabelText(fr.admin.quiz.source),
+			"ب · Bā’",
+		);
+
+		expect(screen.queryByLabelText(fr.admin.quiz.form)).not.toBeInTheDocument();
+	});
+
 	it("edits, reorders and deletes questions", async () => {
 		const { user, section, fake } = openQuiz(darijaCourse());
 		const [first, second] = section.questions;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
-import type { Choice, LessonElement, Question, Section } from "@/api/types";
+import type { Choice, Question, Section } from "@/api/types";
 import { ArabicText } from "@/components/ArabicText";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { Icon } from "@/components/Icon";
@@ -53,10 +53,10 @@ function promptKey(question: Question): PromptKey {
 }
 
 /** The Arabic the question shows of its source. */
-function sourceText(element: LessonElement): string {
+function sourceText({ source: element, sourceForm }: Question): string {
 	switch (element.kind) {
 		case "letter":
-			return element.character;
+			return sourceForm ? element[sourceForm] : element.character;
 		case "phrase":
 		case "verse":
 			return element.arabic;
@@ -87,7 +87,7 @@ function QuestionSource({ question }: { question: Question }) {
 				quran={source.kind === "verse"}
 				as="p"
 			>
-				{sourceText(source)}
+				{sourceText(question)}
 			</ArabicText>
 		</div>
 	);
