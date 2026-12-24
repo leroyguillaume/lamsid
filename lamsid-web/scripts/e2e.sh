@@ -24,6 +24,16 @@ export LAMSID_SUPER_ADMIN_EMAIL="root@e2e.localhost"
 LAMSID_SUPER_ADMIN_PASSWORD="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("base64url"))')"
 export LAMSID_SUPER_ADMIN_PASSWORD
 
+# Images already built are used as they are, when both are given.
+build=--build
+if [[ -n "${LAMSID_E2E_API_IMAGE:-}" && -n "${LAMSID_E2E_WEB_IMAGE:-}" ]]; then
+	build=--no-build
+else
+	LAMSID_E2E_API_IMAGE="lamsid-e2e-$checkout-api"
+	LAMSID_E2E_WEB_IMAGE="lamsid-e2e-$checkout-web"
+fi
+export LAMSID_E2E_API_IMAGE LAMSID_E2E_WEB_IMAGE
+
 compose=(
 	docker compose
 	--project-name "lamsid-e2e-$checkout"
@@ -33,7 +43,7 @@ compose=(
 )
 
 trap '"${compose[@]}" down --volumes --remove-orphans' EXIT
-"${compose[@]}" up --build --force-recreate --detach --wait
+"${compose[@]}" up "$build" --force-recreate --detach --wait
 LAMSID_E2E_MAILPIT_PORT="$("${compose[@]}" port mailpit 8025 | cut -d: -f2)"
 echo "end-to-end stack lamsid-e2e-$checkout: web on 127.0.0.1:$LAMSID_E2E_PORT, Mailpit on 127.0.0.1:$LAMSID_E2E_MAILPIT_PORT, Keycloak on keycloak.localhost:$LAMSID_KEYCLOAK_PORT"
 
