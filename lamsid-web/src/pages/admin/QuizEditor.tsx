@@ -24,11 +24,14 @@ import { ErrorState, Loading } from "@/components/Status";
 import { useResource } from "@/lib/useResource";
 import { useEditor } from "@/pages/admin/CourseEditorPage";
 
-/** The correct choice: its text, or the element whose audio it is. */
+/** The correct choice: its text, or the element whose audio it is; every answer of a list. */
 function correctLabel(
 	question: Question,
 	elements: ReadonlyMap<string, LessonElement>,
 ): string {
+	if (question.kind === "list") {
+		return question.choices.map((choice) => choice.text).join(" · ");
+	}
 	const correct = question.choices.find((choice) => choice.correct);
 	const element = elements.get(correct?.elementId ?? "");
 	return correct?.text ?? (element ? elementLabel(element) : "");
@@ -112,7 +115,11 @@ export function QuizEditor() {
 									</span>
 								) : null}
 								<span className="element-card__summary">
-									<ElementSummary element={question.source} />
+									{question.source ? (
+										<ElementSummary element={question.source} />
+									) : (
+										question.prompt
+									)}
 								</span>
 								<span className="element-card__answer" dir="auto">
 									{correctLabel(question, elements)}

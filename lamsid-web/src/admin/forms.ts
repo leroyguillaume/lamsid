@@ -279,22 +279,38 @@ export interface ChoiceDraft {
 	text: string;
 	elementId: string;
 	correct: boolean;
+	/** The other wordings a list takes for the text, separated by commas. */
+	accepted: string;
 }
 
 export interface QuestionDraft {
 	kind: QuestionKind;
 	sourceElementId: string;
+	/** What a list asks. */
+	prompt: string;
 	/** The form shown of a letter, its character when empty. */
 	sourceForm: LetterForm | "";
 	choices: ChoiceDraft[];
 }
 
 export const CHOICES_MIN = 2;
-export const CHOICES_MAX = 6;
+const CHOICES_MAX = 6;
+const LIST_MAX = 12;
 const CHOICE_TEXT_MAX = 1000;
+const PROMPT_MAX = 300;
+
+export function choicesMax(kind: QuestionKind): number {
+	return kind === "list" ? LIST_MAX : CHOICES_MAX;
+}
 
 export function emptyChoice(): ChoiceDraft {
-	return { key: newId(), text: "", elementId: "", correct: false };
+	return {
+		key: newId(),
+		text: "",
+		elementId: "",
+		correct: false,
+		accepted: "",
+	};
 }
 
 export function questionDraft(question?: Question): QuestionDraft {
@@ -302,19 +318,22 @@ export function questionDraft(question?: Question): QuestionDraft {
 		return {
 			kind: "audio_to_text",
 			sourceElementId: "",
+			prompt: "",
 			sourceForm: "",
 			choices: [emptyChoice(), emptyChoice()],
 		};
 	}
 	return {
 		kind: question.kind,
-		sourceElementId: question.source.id,
+		sourceElementId: question.source?.id ?? "",
+		prompt: question.prompt ?? "",
 		sourceForm: question.sourceForm ?? "",
 		choices: question.choices.map((choice) => ({
 			key: newId(),
 			text: choice.text ?? "",
 			elementId: choice.elementId ?? "",
 			correct: choice.correct,
+			accepted: choice.accepted.join(", "),
 		})),
 	};
 }
@@ -337,27 +356,34 @@ export function validateQuestion(
 	elements: ReadonlyMap<string, LessonElement>,
 ): FieldProblems {
 	const hasAudio = (id: string) => !!elements.get(id)?.audio;
+	const isList = draft.kind === "list";
+	const max = choicesMax(draft.kind);
 	const source = draft.sourceElementId;
 	const correct = draft.choices.filter((choice) => choice.correct).length;
 	return collect([
+		["prompt", isList ? checkText(draft.prompt, PROMPT_MAX) : undefined],
 		[
 			"sourceElementId",
-			source === ""
-				? { rule: "required" }
-				: playsSource(draft.kind) && !hasAudio(source)
-					? { rule: "needsAudio" }
-					: showsTranslation(draft.kind) &&
-							elements.get(source)?.kind === "letter"
-						? { rule: "needsTranslation" }
-						: undefined,
+			isList
+				? undefined
+				: source === ""
+					? { rule: "required" }
+					: playsSource(draft.kind) && !hasAudio(source)
+						? { rule: "needsAudio" }
+						: showsTranslation(draft.kind) &&
+								elements.get(source)?.kind === "letter"
+							? { rule: "needsTranslation" }
+							: undefined,
 		],
 		[
 			"choices",
 			draft.choices.length < CHOICES_MIN
 				? { rule: "required" }
-				: correct !== 1
-					? { rule: "oneCorrect" }
-					: undefined,
+				: draft.choices.length > max
+					? { rule: "range", min: CHOICES_MIN, max }
+					: !isList && correct !== 1
+						? { rule: "oneCorrect" }
+						: undefined,
 		],
 		...draft.choices.map((choice, index): [string, FieldProblem | undefined] =>
 			audioChoices(draft.kind)
@@ -375,6 +401,20 @@ export function validateQuestion(
 }
 
 export function questionRequest(draft: QuestionDraft): QuestionRequest {
+	if (draft.kind === "list") {
+		return {
+			kind: draft.kind,
+			prompt: draft.prompt.trim(),
+			choices: draft.choices.map((choice) => ({
+				correct: true,
+				text: choice.text.trim(),
+				accepted: choice.accepted
+					.split(",")
+					.map((wording) => wording.trim())
+					.filter(Boolean),
+			})),
+		};
+	}
 	return {
 		kind: draft.kind,
 		sourceElementId: draft.sourceElementId,
@@ -389,20 +429,21 @@ export function questionRequest(draft: QuestionDraft): QuestionRequest {
 }
 
 export type ChoiceAction =
-	| { type: "add" }
+	| { type: "add"; max: number }
 	| { type: "remove"; key: string }
 	| { type: "text"; key: string; text: string }
+	| { type: "accepted"; key: string; accepted: string }
 	| { type: "element"; key: string; elementId: string }
 	| { type: "correct"; key: string };
 
-/** The choice editor: between two and six choices, at most one marked correct. */
+/** The choice editor: at least two choices, at most one marked correct. */
 export function choicesReducer(
 	choices: ChoiceDraft[],
 	action: ChoiceAction,
 ): ChoiceDraft[] {
 	switch (action.type) {
 		case "add":
-			return choices.length >= CHOICES_MAX
+			return choices.length >= action.max
 				? choices
 				: [...choices, emptyChoice()];
 		case "remove":
@@ -412,6 +453,12 @@ export function choicesReducer(
 		case "text":
 			return choices.map((choice) =>
 				choice.key === action.key ? { ...choice, text: action.text } : choice,
+			);
+		case "accepted":
+			return choices.map((choice) =>
+				choice.key === action.key
+					? { ...choice, accepted: action.accepted }
+					: choice,
 			);
 		case "element":
 			return choices.map((choice) =>

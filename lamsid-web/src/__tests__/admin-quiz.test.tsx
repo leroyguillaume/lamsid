@@ -151,6 +151,39 @@ describe("quiz editor", () => {
 		});
 	});
 
+	it("writes a list of answers to type", async () => {
+		const { user, section } = openQuiz(darijaCourse());
+		await user.click(
+			await screen.findByRole("button", { name: fr.admin.quiz.add }),
+		);
+		await user.selectOptions(
+			screen.getByLabelText(fr.admin.quiz.kind),
+			fr.admin.quiz.kinds.list,
+		);
+		await user.type(
+			screen.getByLabelText(fr.admin.quiz.prompt),
+			"Cite deux piliers",
+		);
+		await user.type(screen.getByLabelText("Choix 1"), "Prière");
+		await user.type(
+			screen.getByLabelText(/^Variantes de la réponse 1/),
+			"salat",
+		);
+		await user.type(screen.getByLabelText("Choix 2"), "Aumône");
+
+		await user.click(screen.getByRole("button", { name: fr.admin.save }));
+
+		await waitFor(() => expect(section.questions).toHaveLength(3));
+		expect(section.questions[2]).toMatchObject({
+			kind: "list",
+			prompt: "Cite deux piliers",
+			choices: [
+				{ text: "Prière", accepted: ["salat"], correct: true },
+				{ text: "Aumône", accepted: [], correct: true },
+			],
+		});
+	});
+
 	it("offers no form outside a letter-to-audio question", async () => {
 		const { user } = openQuiz(alphabetCourse());
 		await user.click(

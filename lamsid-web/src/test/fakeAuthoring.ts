@@ -92,7 +92,8 @@ function touch(pkg: CoursePackage): void {
 	for (const section of pkg.sections) {
 		section.questions = section.questions.map((question) => ({
 			...question,
-			source: elements.get(question.source.id) ?? question.source,
+			source:
+				elements.get(question.source?.id ?? "") ?? question.source ?? null,
 			choices: question.choices.map((choice) =>
 				choice.elementId
 					? { ...choice, audio: elements.get(choice.elementId)?.audio ?? null }
@@ -153,8 +154,13 @@ function questionProblem(
 	pkg: CoursePackage,
 	body: QuestionRequest,
 ): Response | undefined {
+	if (body.kind === "list") {
+		return body.prompt?.trim() && body.choices.every((c) => c.text?.trim())
+			? undefined
+			: problem(422, "validation_failed", ["prompt"]);
+	}
 	const elements = new Map(courseElements(pkg).map((e) => [e.id, e]));
-	const source = elements.get(body.sourceElementId);
+	const source = elements.get(body.sourceElementId ?? "");
 	if (!source) {
 		return problem(422, "validation_failed", ["sourceElementId"]);
 	}
@@ -188,15 +194,16 @@ function questionFrom(
 	body: QuestionRequest,
 ): Question {
 	const elements = new Map(courseElements(pkg).map((e) => [e.id, e]));
-	const source = elements.get(body.sourceElementId);
-	if (!source) {
+	const source = elements.get(body.sourceElementId ?? "");
+	if (!source && body.kind !== "list") {
 		throw new Error("the source was checked");
 	}
 	return {
 		id,
 		sectionId,
 		kind: body.kind,
-		source,
+		source: source ?? null,
+		prompt: body.prompt ?? null,
 		sourceForm: body.sourceForm ?? null,
 		choices: body.choices.map((choice) =>
 			audioChoices(body.kind)
@@ -205,12 +212,14 @@ function questionFrom(
 						text: null,
 						elementId: choice.elementId ?? null,
 						audio: elements.get(choice.elementId ?? "")?.audio ?? null,
+						accepted: [],
 					}
 				: {
 						correct: choice.correct,
 						text: choice.text ?? null,
 						elementId: null,
 						audio: null,
+						accepted: choice.accepted ?? [],
 					},
 		),
 	};
@@ -220,7 +229,7 @@ function usedBy(pkg: CoursePackage, elementId: string): Question[] {
 	return pkg.sections.flatMap((s) =>
 		s.questions.filter(
 			(q) =>
-				q.source.id === elementId ||
+				q.source?.id === elementId ||
 				q.choices.some((c) => c.elementId === elementId),
 		),
 	);
@@ -448,7 +457,7 @@ export function authoringHandlers(fake: FakeApi) {
 				.some((s) =>
 					s.questions.some(
 						(q) =>
-							inside.has(q.source.id) ||
+							inside.has(q.source?.id ?? "") ||
 							q.choices.some((c) => inside.has(c.elementId ?? "")),
 					),
 				);

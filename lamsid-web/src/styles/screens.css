@@ -495,6 +495,16 @@
 	min-width: 0;
 }
 
+.choice__input {
+	flex: 1;
+	min-width: 0;
+	min-height: var(--touch);
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
 .choices--grid .choice__label {
 	flex: none;
 }
@@ -514,6 +524,10 @@
 	border-color: var(--color-wrong);
 	background: var(--color-wrong-soft);
 	box-shadow: none;
+}
+
+.choice--idle:has(.choice__input:focus-visible) {
+	border-color: var(--color-primary);
 }
 
 .feedback-layer {

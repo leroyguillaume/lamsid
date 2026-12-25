@@ -621,6 +621,79 @@ async fn asks_for_the_audio_of_a_translation(pool: PgPool) {
     assert_eq!(question["choices"][1]["elementId"], other.as_str());
 }
 
+/// A `list` question with two answers.
+fn list_question(second_correct: bool) -> Value {
+    json!({
+        "kind": "list",
+        "prompt": "Cite les deux attestations",
+        "choices": [
+            { "text": "L'unicité de Dieu", "correct": true, "accepted": ["tawhid"] },
+            { "text": "Le messager", "correct": second_correct },
+        ],
+    })
+}
+
+#[sqlx::test]
+async fn asks_for_a_list_of_answers_to_type(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, _) = admin.course("islam").await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            list_question(true),
+        )
+        .await;
+
+    reply.expect(StatusCode::CREATED);
+    let question = reply.json();
+    assert_eq!(question["prompt"], "Cite les deux attestations");
+    assert!(question["source"].is_null());
+    assert_eq!(question["choices"][0]["accepted"], json!(["tawhid"]));
+    assert_eq!(question["choices"][1]["accepted"], json!([]));
+}
+
+#[sqlx::test]
+async fn refuses_a_list_with_a_wrong_answer(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, _) = admin.course("islam").await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            list_question(false),
+        )
+        .await;
+
+    reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test]
+async fn turns_a_list_into_a_question_about_an_element(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("islam").await;
+    let source = admin.phrase(&lesson, "شكرا").await;
+    let id = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            list_question(true),
+        )
+        .await
+        .id();
+
+    let reply = admin
+        .put(&format!("/v1/questions/{id}"), translation_to_text(&source))
+        .await;
+
+    reply.expect(StatusCode::OK);
+    let question = reply.json();
+    assert!(question["prompt"].is_null());
+    assert_eq!(question["source"]["id"], source.as_str());
+}
+
 /// A `translation_to_text` question on `source`.
 fn translation_to_text(source: &str) -> Value {
     json!({

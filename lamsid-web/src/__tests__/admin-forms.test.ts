@@ -29,6 +29,7 @@ function choice(patch: Partial<ChoiceDraft> = {}): ChoiceDraft {
 		key: crypto.randomUUID(),
 		text: "",
 		elementId: "",
+		accepted: "",
 		correct: false,
 		...patch,
 	};
@@ -127,7 +128,7 @@ describe("choice editor", () => {
 		).toBe(two);
 		let choices = two;
 		for (let i = 0; i < 6; i += 1) {
-			choices = choicesReducer(choices, { type: "add" });
+			choices = choicesReducer(choices, { type: "add", max: 6 });
 		}
 		expect(choices).toHaveLength(6);
 	});
@@ -166,6 +167,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "audio_to_translation",
 			sourceElementId: silent.id,
+			prompt: "",
 			sourceForm: "",
 			choices: [choice({ text: "Merci" }), choice({ text: "Bonjour" })],
 		};
@@ -183,6 +185,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "text_to_translation",
 			sourceElementId: silent.id,
+			prompt: "",
 			sourceForm: "",
 			choices: [choice({ text: "Comment vas-tu ?", correct: true }), choice()],
 		};
@@ -195,6 +198,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "text_to_audio",
 			sourceElementId: voiced.id,
+			prompt: "",
 			sourceForm: "",
 			choices: [
 				choice({ elementId: voiced.id, correct: true, text: "ignored" }),
@@ -215,6 +219,7 @@ describe("question form", () => {
 		const draft: QuestionDraft = {
 			kind: "translation_to_audio",
 			sourceElementId: alif.id,
+			prompt: "",
 			sourceForm: "",
 			choices: [
 				choice({ elementId: alif.id, correct: true }),
@@ -230,10 +235,49 @@ describe("question form", () => {
 		expect(problems).toEqual({ sourceElementId: { rule: "needsTranslation" } });
 	});
 
+	it("asks a list for a prompt instead of a source", () => {
+		const draft: QuestionDraft = {
+			kind: "list",
+			sourceElementId: "",
+			prompt: " ",
+			sourceForm: "",
+			choices: [choice({ text: "Prière" }), choice({ text: "Aumône" })],
+		};
+
+		const problems = validateQuestion(draft, elements);
+
+		expect(problems).toEqual({ prompt: { rule: "required" } });
+	});
+
+	it("sends a list's answers, all correct, with their other wordings", () => {
+		const draft: QuestionDraft = {
+			kind: "list",
+			sourceElementId: "stale",
+			prompt: "Cite deux piliers",
+			sourceForm: "",
+			choices: [
+				choice({ text: "Prière", accepted: "salat, , la prière " }),
+				choice({ text: "Aumône" }),
+			],
+		};
+
+		const request = questionRequest(draft);
+
+		expect(request).toEqual({
+			kind: "list",
+			prompt: "Cite deux piliers",
+			choices: [
+				{ text: "Prière", correct: true, accepted: ["salat", "la prière"] },
+				{ text: "Aumône", correct: true, accepted: [] },
+			],
+		});
+	});
+
 	it("sends trimmed texts for the other kinds", () => {
 		const draft: QuestionDraft = {
 			kind: "audio_to_text",
 			sourceElementId: voiced.id,
+			prompt: "",
 			sourceForm: "",
 			choices: [
 				choice({ text: " صَحَّا ", correct: true, elementId: "stale" }),

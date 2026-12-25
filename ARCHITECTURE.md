@@ -227,6 +227,9 @@ erDiagram
   choices are written by hand, exactly one correct; a `text_to_audio` or `translation_to_audio`
   choice is the audio of an element of the same course, any other choice a text. A `text_to_audio`
   question on a letter shows its character, or its initial, medial or final form when it names one.
+  A `list` question has no source: it shows a prompt, and its choices, all correct, are the answers
+  the learner types in any order, each with the other wordings it takes. The client forgives case,
+  accents, articles and small typos, and counts the question only when no answer is missing.
 - **An enrollment** ties a user to a course; **a quiz attempt** belongs to its user, and to
   their enrollment in the course for as long as the course exists.
 - **`courses.content_version`** is the version of the offline package: triggers bump it on any
@@ -240,8 +243,9 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   an `arabic` course" — the kinds follow a change upstream through `ON UPDATE CASCADE`, which
   makes a course's kind change fail while it holds an element the new kind forbids;
 - each element kind fills its own columns and leaves the others null, checked per kind;
-- a question has at least two choices and exactly one correct, checked at commit by a deferred
-  constraint trigger, since a question and its choices are written together;
+- a question has at least two choices and exactly one correct, or all of them for a `list`,
+  checked at commit by a deferred constraint trigger, since a question and its choices are written
+  together;
 - positions are unique per parent, and among all courses, deferred so that a reorder rewrites them
   in one transaction;
 - there is one `super_admin`, and emails are stored lower-cased, unique;

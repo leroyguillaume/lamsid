@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Choice } from "@/api/types";
-import { isPassing, percent, scoreAnswers } from "@/learning/score";
+import {
+	type Answer,
+	isPassing,
+	percent,
+	scoreAnswers,
+} from "@/learning/score";
 import { prepareQuiz, shuffle } from "@/learning/shuffle";
 import { alphabetCourse } from "@/test/fixtures";
 
@@ -68,8 +72,8 @@ describe("quiz preparation", () => {
 });
 
 describe("scoring", () => {
-	const right: Choice = { text: "oui", correct: true };
-	const wrong: Choice = { text: "non", correct: false };
+	const right: Answer = { correct: true };
+	const wrong: Answer = { correct: false };
 
 	it("counts the correct choices", () => {
 		expect(scoreAnswers([right, wrong, right, undefined])).toBe(2);
