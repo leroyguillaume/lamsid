@@ -231,6 +231,31 @@ describe("quiz", () => {
 		);
 	});
 
+	it("shows a translation and asks for its Arabic", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = darijaCourse();
+		const section = course.sections[0];
+		const phrase = section?.lessons[0]?.elements[0];
+		if (!section || !phrase) {
+			throw new Error("a phrase expected");
+		}
+		section.questions = [
+			question(section.id, "translation_to_text", phrase, ["وَاشْ رَاكْ؟", "صَحَّا"]),
+		];
+		publish(fake, course);
+
+		renderApp(`/sections/${section.id}/quiz`);
+
+		expect(
+			await screen.findByRole("heading", {
+				name: fr.quiz.prompt.translation_to_text,
+			}),
+		).toBeInTheDocument();
+		expect(screen.getByText("Comment vas-tu ?")).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "صَحَّا" })).toBeInTheDocument();
+	});
+
 	it("runs offline, queues the attempt and sends it when the network returns", async () => {
 		const fake = fakeApi();
 		signedIn(fake);

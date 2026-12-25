@@ -33,11 +33,17 @@ pub enum QuestionKind {
     AudioToTranslation,
     /// Show the source's translation; the choices are audios of elements.
     TranslationToAudio,
+    /// Show the source's translation; the choices are Arabic texts.
+    TranslationToText,
 }
 
 impl QuestionKind {
     fn has_audio_choices(self) -> bool {
         matches!(self, Self::TextToAudio | Self::TranslationToAudio)
+    }
+
+    fn shows_translation(self) -> bool {
+        matches!(self, Self::TranslationToAudio | Self::TranslationToText)
     }
 }
 
@@ -87,7 +93,7 @@ fn check_choice_answer(choice: &QuestionChoiceRequest) -> Result<(), ValidationE
 pub struct CreateQuestionRequest {
     pub kind: QuestionKind,
     /// A `letter`, `phrase` or `verse` of the same course; a `letter` has no
-    /// translation for `translation_to_audio` to show.
+    /// translation for `translation_to_audio` or `translation_to_text` to show.
     pub source_element_id: Uuid,
     /// The form a `text_to_audio` question shows of a `letter`, its character
     /// when null. Null for any other question.
@@ -104,7 +110,7 @@ pub struct CreateQuestionRequest {
 pub struct UpdateQuestionRequest {
     pub kind: QuestionKind,
     /// A `letter`, `phrase` or `verse` of the same course; a `letter` has no
-    /// translation for `translation_to_audio` to show.
+    /// translation for `translation_to_audio` or `translation_to_text` to show.
     pub source_element_id: Uuid,
     /// The form a `text_to_audio` question shows of a `letter`, its character
     /// when null. Null for any other question.
@@ -242,7 +248,7 @@ async fn source_element_kind(
     question_kind: QuestionKind,
 ) -> Result<String, AppError> {
     let kind = quiz_element_kind(conn, course_id, element_id, "sourceElementId").await?;
-    if question_kind == QuestionKind::TranslationToAudio && kind == "letter" {
+    if question_kind.shows_translation() && kind == "letter" {
         return Err(AppError::invalid_field("sourceElementId", "no_translation"));
     }
     Ok(kind)

@@ -860,7 +860,7 @@ export interface components {
             /**
              * Format: uuid
              * @description A `letter`, `phrase` or `verse` of the same course; a `letter` has no
-             *     translation for `translation_to_audio` to show.
+             *     translation for `translation_to_audio` or `translation_to_text` to show.
              */
             sourceElementId: string;
             /**
@@ -1096,7 +1096,7 @@ export interface components {
             text?: string | null;
         };
         /** @description What the question shows of its source element, and what the choices are. */
-        QuestionKind: "audio_to_text" | "text_to_audio" | "text_to_translation" | "audio_to_translation" | "translation_to_audio";
+        QuestionKind: "audio_to_text" | "text_to_audio" | "text_to_translation" | "audio_to_translation" | "translation_to_audio" | "translation_to_text";
         QuestionPath: {
             /** Format: uuid */
             questionId: string;
@@ -1287,7 +1287,7 @@ export interface components {
             /**
              * Format: uuid
              * @description A `letter`, `phrase` or `verse` of the same course; a `letter` has no
-             *     translation for `translation_to_audio` to show.
+             *     translation for `translation_to_audio` or `translation_to_text` to show.
              */
             sourceElementId: string;
             /**

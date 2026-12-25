@@ -32,6 +32,7 @@ const KINDS: readonly QuestionKind[] = [
 	"text_to_translation",
 	"audio_to_translation",
 	"translation_to_audio",
+	"translation_to_text",
 ];
 
 const FORMS: readonly LetterForm[] = ["initial", "medial", "final"];
@@ -284,7 +285,9 @@ export function QuestionForm({
 										label={t("admin.quiz.choice", { number })}
 										value={choice.text}
 										problem={problems[`choices[${index}].text`]}
-										arabic={kind === "audio_to_text"}
+										arabic={
+											kind === "audio_to_text" || kind === "translation_to_text"
+										}
 										className="choice-row__text"
 										onChange={(value) => {
 											dispatch({ type: "text", key: choice.key, text: value });

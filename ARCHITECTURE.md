@@ -222,11 +222,11 @@ erDiagram
   text, translation, one audio, `islam` courses only) or a `text` (a French paragraph, never in a
   quiz).
 - **A question** of a quiz names a source element (`letter`, `phrase` or `verse`) and a kind:
-  `audio_to_text`, `text_to_audio`, `text_to_translation`, `audio_to_translation` or
-  `translation_to_audio`, which a `letter` cannot be the source of. Its choices are written by
-  hand, exactly one correct; a `text_to_audio` or `translation_to_audio` choice is the audio of an
-  element of the same course, any other choice a text. A `text_to_audio` question on a letter shows its
-  character, or its initial, medial or final form when it names one.
+  `audio_to_text`, `text_to_audio`, `text_to_translation`, `audio_to_translation`,
+  `translation_to_audio` or `translation_to_text`; the last two never ask about a `letter`. Its
+  choices are written by hand, exactly one correct; a `text_to_audio` or `translation_to_audio`
+  choice is the audio of an element of the same course, any other choice a text. A `text_to_audio`
+  question on a letter shows its character, or its initial, medial or final form when it names one.
 - **An enrollment** ties a user to a course; **a quiz attempt** belongs to its user, and to
   their enrollment in the course for as long as the course exists.
 - **`courses.content_version`** is the version of the offline package: triggers bump it on any

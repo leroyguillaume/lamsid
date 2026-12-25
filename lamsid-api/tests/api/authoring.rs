@@ -621,6 +621,56 @@ async fn asks_for_the_audio_of_a_translation(pool: PgPool) {
     assert_eq!(question["choices"][1]["elementId"], other.as_str());
 }
 
+/// A `translation_to_text` question on `source`.
+fn translation_to_text(source: &str) -> Value {
+    json!({
+        "kind": "translation_to_text",
+        "sourceElementId": source,
+        "choices": [
+            { "text": "شكرا", "correct": true },
+            { "text": "سلام", "correct": false },
+        ],
+    })
+}
+
+#[sqlx::test]
+async fn asks_for_the_arabic_of_a_translation(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let source = admin.phrase(&lesson, "شكرا").await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            translation_to_text(&source),
+        )
+        .await;
+
+    reply.expect(StatusCode::CREATED);
+    let question = reply.json();
+    assert_eq!(question["kind"], "translation_to_text");
+    assert_eq!(question["choices"][0]["text"], "شكرا");
+}
+
+#[sqlx::test]
+async fn refuses_to_ask_for_the_arabic_of_a_letter_by_its_translation(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let letter = admin.letter(&lesson).await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            translation_to_text(&letter),
+        )
+        .await;
+
+    reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.json()["errors"][0]["field"], "sourceElementId");
+}
+
 #[sqlx::test]
 async fn refuses_to_ask_for_the_translation_of_a_letter(pool: PgPool) {
     let app = TestApp::new(pool);
