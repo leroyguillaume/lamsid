@@ -17,8 +17,8 @@ async fn insert_course(
     variant: Option<&str>,
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO courses (kind, variant, title, description) \
-         VALUES ($1, $2, 'Cours', '') RETURNING id",
+        "INSERT INTO courses (kind, variant, title, description, position) \
+         SELECT $1, $2, 'Cours', '', coalesce(max(position) + 1, 0) FROM courses RETURNING id",
     )
     .bind(kind)
     .bind(variant)

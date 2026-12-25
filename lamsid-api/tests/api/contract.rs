@@ -105,6 +105,7 @@ const OPERATIONS: &[(&str, &str, Option<&str>)] = &[
     ("put", "/v1/courses/{courseId}", Some("admin")),
     ("delete", "/v1/courses/{courseId}", Some("admin")),
     ("put", "/v1/courses/{courseId}/section-order", Some("admin")),
+    ("put", "/v1/course-order", Some("admin")),
     ("post", "/v1/courses/{courseId}/sections", Some("admin")),
     ("get", "/v1/sections/{sectionId}", Some("user")),
     ("put", "/v1/sections/{sectionId}", Some("admin")),

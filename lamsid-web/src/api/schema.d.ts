@@ -217,12 +217,35 @@ export interface paths {
         };
         /**
          * List the courses
-         * @description Users see the `published` courses; admins see every course and may filter on `status`. Sorted by title.
+         * @description Users see the `published` courses; admins see every course and may filter on `status`. In the order the admins gave them.
          */
         get: operations["listCourses"];
         put?: never;
-        /** Create a course */
+        /**
+         * Create a course
+         * @description The new course comes last.
+         */
         post: operations["createCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/course-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder the courses
+         * @description `courseIds` must list every course, drafts included, exactly once, or the request fails with `422`.
+         */
+        put: operations["updateCourseOrder"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1207,6 +1230,10 @@ export interface components {
         TextContent: {
             body: string;
         };
+        /** @description Every course, drafts included, each once, in the new order. */
+        UpdateCourseOrderRequest: {
+            courseIds: string[];
+        };
         /**
          * @description The whole course, `status` included. Changing `kind` fails while the
          *     course holds an element the new kind does not allow.
@@ -2119,6 +2146,83 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CourseResponse"];
                 };
+            };
+            /** @description The body is not JSON (`malformed_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No valid session cookie (`not_authenticated`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not `application/json` (`unsupported_media_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body does not match the schema or breaks a rule (`validation_failed`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Any other failure, `internal_error` among them. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateCourseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every course, drafts included, each once, in the new order. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCourseOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description no content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The body is not JSON (`malformed_request`). */
             400: {

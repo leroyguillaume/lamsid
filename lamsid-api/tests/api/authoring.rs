@@ -110,6 +110,57 @@ async fn returns_the_outline_of_a_course(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn lists_new_courses_last(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let first = admin.titled_course("Z").await;
+
+    let second = admin.titled_course("A").await;
+
+    let courses = admin.get("/v1/courses").await.json();
+    assert_eq!(ids(&courses["items"]), [first, second]);
+}
+
+#[sqlx::test]
+async fn lists_the_courses_in_the_order_given(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let a = admin.titled_course("A").await;
+    let b = admin.titled_course("B").await;
+    let c = admin.titled_course("C").await;
+
+    let reply = admin
+        .put("/v1/course-order", json!({ "courseIds": [c, a, b] }))
+        .await;
+
+    reply.expect(StatusCode::NO_CONTENT);
+    let courses = admin.get("/v1/courses").await.json();
+    assert_eq!(ids(&courses["items"]), [c, a, b]);
+}
+
+#[sqlx::test]
+async fn refuses_a_course_order_that_is_not_a_permutation(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let a = admin.titled_course("A").await;
+    let b = admin.titled_course("B").await;
+
+    for wrong in [
+        json!([]),
+        json!([a]),
+        json!([a, b, b]),
+        json!([a, "019aa0b4-6f4c-7d2e-9a51-0c3e5b7f1d20"]),
+    ] {
+        let reply = admin
+            .put("/v1/course-order", json!({ "courseIds": wrong }))
+            .await;
+
+        reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(reply.json()["errors"][0]["field"], "courseIds", "{wrong}");
+    }
+}
+
+#[sqlx::test]
 async fn reorders_sections_lessons_elements_and_questions(pool: PgPool) {
     let app = TestApp::new(pool);
     let admin = app.admin("admin@example.org").await;
