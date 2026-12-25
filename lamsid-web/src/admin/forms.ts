@@ -12,7 +12,7 @@ import type {
 	QuestionKind,
 	QuestionRequest,
 } from "@/api/types";
-import { audioChoices } from "@/learning/questions";
+import { audioChoices, showsTranslation } from "@/learning/questions";
 import { newId } from "@/lib/uuid";
 
 /** What is wrong with a field, by the rule it breaks; the form words it. */
@@ -346,7 +346,7 @@ export function validateQuestion(
 				? { rule: "required" }
 				: playsSource(draft.kind) && !hasAudio(source)
 					? { rule: "needsAudio" }
-					: draft.kind === "translation_to_audio" &&
+					: showsTranslation(draft.kind) &&
 							elements.get(source)?.kind === "letter"
 						? { rule: "needsTranslation" }
 						: undefined,

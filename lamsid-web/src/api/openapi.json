@@ -4725,7 +4725,7 @@
 						"$ref": "#/components/schemas/QuestionKind"
 					},
 					"sourceElementId": {
-						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` to show.",
+						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` or `translation_to_text` to show.",
 						"type": "string",
 						"format": "uuid"
 					},
@@ -5475,6 +5475,11 @@
 						"description": "Show the source's translation; the choices are audios of elements.",
 						"type": "string",
 						"const": "translation_to_audio"
+					},
+					{
+						"description": "Show the source's translation; the choices are Arabic texts.",
+						"type": "string",
+						"const": "translation_to_text"
 					}
 				]
 			},
@@ -6012,7 +6017,7 @@
 						"$ref": "#/components/schemas/QuestionKind"
 					},
 					"sourceElementId": {
-						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` to show.",
+						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` or `translation_to_text` to show.",
 						"type": "string",
 						"format": "uuid"
 					},

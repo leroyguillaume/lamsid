@@ -18,7 +18,7 @@ import {
 import { localDate } from "@/learning/dates";
 import type { PendingAttempt } from "@/learning/progress";
 import { attemptOutcome } from "@/learning/progress";
-import { audioChoices } from "@/learning/questions";
+import { audioChoices, showsTranslation } from "@/learning/questions";
 import { scoreAnswers } from "@/learning/score";
 import { prepareQuiz } from "@/learning/shuffle";
 import { isArabic } from "@/lib/format";
@@ -36,7 +36,8 @@ type PromptKey =
 	| "text_to_translation_phrase"
 	| "text_to_translation_verse"
 	| "audio_to_translation"
-	| "translation_to_audio";
+	| "translation_to_audio"
+	| "translation_to_text";
 
 function promptKey(question: Question): PromptKey {
 	const source = question.source.kind;
@@ -52,7 +53,8 @@ function promptKey(question: Question): PromptKey {
 		case "audio_to_translation":
 			return "audio_to_translation";
 		case "translation_to_audio":
-			return "translation_to_audio";
+		case "translation_to_text":
+			return question.kind;
 	}
 }
 
@@ -81,7 +83,7 @@ function QuestionSource({ question }: { question: Question }) {
 			</div>
 		);
 	}
-	if (question.kind === "translation_to_audio" && "translation" in source) {
+	if (showsTranslation(question.kind) && "translation" in source) {
 		return (
 			<div className="card quiz-source">
 				<p className="quiz-source__translation">{source.translation}</p>
