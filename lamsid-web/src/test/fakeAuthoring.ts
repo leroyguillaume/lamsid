@@ -16,6 +16,7 @@ import type {
 	Section,
 	User,
 } from "@/api/types";
+import { audioChoices } from "@/learning/questions";
 import { hasRole } from "@/session/roles";
 import { type FakeApi, page, problem, sectionCourse } from "@/test/fakeApi";
 
@@ -167,7 +168,7 @@ function questionProblem(
 	) {
 		return problem(422, "validation_failed", ["choices"]);
 	}
-	const audio = body.kind === "text_to_audio";
+	const audio = audioChoices(body.kind);
 	const bad = body.choices.findIndex((choice) =>
 		audio
 			? !choice.elementId || !elements.has(choice.elementId)
@@ -198,7 +199,7 @@ function questionFrom(
 		source,
 		sourceForm: body.sourceForm ?? null,
 		choices: body.choices.map((choice) =>
-			body.kind === "text_to_audio"
+			audioChoices(body.kind)
 				? {
 						correct: choice.correct,
 						text: null,

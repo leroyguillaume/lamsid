@@ -22,7 +22,7 @@ import { recordingExtension } from "@/admin/useRecorder";
 import { ApiError, OfflineError } from "@/api/client";
 import openapi from "@/api/openapi.json";
 import { fr } from "@/i18n/fr";
-import { phrase, text } from "@/test/fixtures";
+import { letter, phrase, text } from "@/test/fixtures";
 
 function choice(patch: Partial<ChoiceDraft> = {}): ChoiceDraft {
 	return {
@@ -208,6 +208,26 @@ describe("question form", () => {
 			{ correct: true, elementId: voiced.id },
 			{ correct: false, elementId: silent.id },
 		]);
+	});
+
+	it("refuses a letter as the source of a translation-to-audio question", () => {
+		const alif = letter("lesson", "ا", "Alif");
+		const draft: QuestionDraft = {
+			kind: "translation_to_audio",
+			sourceElementId: alif.id,
+			sourceForm: "",
+			choices: [
+				choice({ elementId: alif.id, correct: true }),
+				choice({ elementId: voiced.id }),
+			],
+		};
+
+		const problems = validateQuestion(
+			draft,
+			new Map([...elements, [alif.id, alif]]),
+		);
+
+		expect(problems).toEqual({ sourceElementId: { rule: "needsTranslation" } });
 	});
 
 	it("sends trimmed texts for the other kinds", () => {

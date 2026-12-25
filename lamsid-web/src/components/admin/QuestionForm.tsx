@@ -1,7 +1,6 @@
 import { type FormEvent, useId, useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-	audioChoices,
 	CHOICES_MAX,
 	CHOICES_MIN,
 	choicesReducer,
@@ -25,12 +24,14 @@ import type {
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { FormError, TextField } from "@/components/admin/Fields";
 import { Icon } from "@/components/Icon";
+import { audioChoices } from "@/learning/questions";
 
 const KINDS: readonly QuestionKind[] = [
 	"audio_to_text",
 	"text_to_audio",
 	"text_to_translation",
 	"audio_to_translation",
+	"translation_to_audio",
 ];
 
 const FORMS: readonly LetterForm[] = ["initial", "medial", "final"];

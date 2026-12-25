@@ -18,6 +18,7 @@ import {
 import { localDate } from "@/learning/dates";
 import type { PendingAttempt } from "@/learning/progress";
 import { attemptOutcome } from "@/learning/progress";
+import { audioChoices } from "@/learning/questions";
 import { scoreAnswers } from "@/learning/score";
 import { prepareQuiz } from "@/learning/shuffle";
 import { isArabic } from "@/lib/format";
@@ -34,7 +35,8 @@ type PromptKey =
 	| "text_to_translation"
 	| "text_to_translation_phrase"
 	| "text_to_translation_verse"
-	| "audio_to_translation";
+	| "audio_to_translation"
+	| "translation_to_audio";
 
 function promptKey(question: Question): PromptKey {
 	const source = question.source.kind;
@@ -49,6 +51,8 @@ function promptKey(question: Question): PromptKey {
 				: "text_to_translation";
 		case "audio_to_translation":
 			return "audio_to_translation";
+		case "translation_to_audio":
+			return "translation_to_audio";
 	}
 }
 
@@ -74,6 +78,13 @@ function QuestionSource({ question }: { question: Question }) {
 		return (
 			<div className="quiz-source quiz-source--audio">
 				<AudioPlayer audio={source.audio} variant="hero" />
+			</div>
+		);
+	}
+	if (question.kind === "translation_to_audio" && "translation" in source) {
+		return (
+			<div className="card quiz-source">
+				<p className="quiz-source__translation">{source.translation}</p>
 			</div>
 		);
 	}
@@ -128,7 +139,7 @@ interface ChoicesProps {
 
 function Choices({ question, selected, revealed, onSelect }: ChoicesProps) {
 	const { t } = useTranslation();
-	if (question.kind === "text_to_audio") {
+	if (audioChoices(question.kind)) {
 		return (
 			<ul className="choices">
 				{question.choices.map((choice, index) => {
@@ -216,12 +227,11 @@ function Feedback({
 		continueButton.current?.focus();
 	}, []);
 	const correct = question.choices.find((c) => c.correct);
-	const answer =
-		question.kind === "text_to_audio"
-			? t("quiz.audioChoice", {
-					number: question.choices.indexOf(correct ?? selected) + 1,
-				})
-			: (correct?.text ?? "");
+	const answer = audioChoices(question.kind)
+		? t("quiz.audioChoice", {
+				number: question.choices.indexOf(correct ?? selected) + 1,
+			})
+		: (correct?.text ?? "");
 	const tone = selected.correct ? "correct" : "wrong";
 	return (
 		<div className="feedback-layer">

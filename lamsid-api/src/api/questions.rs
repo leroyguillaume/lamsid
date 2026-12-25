@@ -31,6 +31,14 @@ pub enum QuestionKind {
     TextToTranslation,
     /// Play the source's audio; the choices are translations.
     AudioToTranslation,
+    /// Show the source's translation; the choices are audios of elements.
+    TranslationToAudio,
+}
+
+impl QuestionKind {
+    fn has_audio_choices(self) -> bool {
+        matches!(self, Self::TextToAudio | Self::TranslationToAudio)
+    }
 }
 
 /// A form a letter takes inside a word.
@@ -43,8 +51,8 @@ pub enum LetterForm {
     Final,
 }
 
-/// A choice is a `text`, or, in a `text_to_audio` question, the audio of an
-/// element of the same course, named by `elementId`.
+/// A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`
+/// question, the audio of an element of the same course, named by `elementId`.
 #[derive(Debug, Serialize, Deserialize, JsonSchema, Validate)]
 #[serde(rename_all = "camelCase")]
 #[validate(schema(function = check_choice_answer))]
@@ -78,7 +86,8 @@ fn check_choice_answer(choice: &QuestionChoiceRequest) -> Result<(), ValidationE
 })))]
 pub struct CreateQuestionRequest {
     pub kind: QuestionKind,
-    /// A `letter`, `phrase` or `verse` of the same course.
+    /// A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+    /// translation for `translation_to_audio` to show.
     pub source_element_id: Uuid,
     /// The form a `text_to_audio` question shows of a `letter`, its character
     /// when null. Null for any other question.
@@ -94,7 +103,8 @@ pub struct CreateQuestionRequest {
 #[validate(schema(function = check_update_choices))]
 pub struct UpdateQuestionRequest {
     pub kind: QuestionKind,
-    /// A `letter`, `phrase` or `verse` of the same course.
+    /// A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+    /// translation for `translation_to_audio` to show.
     pub source_element_id: Uuid,
     /// The form a `text_to_audio` question shows of a `letter`, its character
     /// when null. Null for any other question.
@@ -111,7 +121,7 @@ fn check_choices(
     if choices.iter().filter(|choice| choice.correct).count() != 1 {
         return Err(ValidationError::new("exactly_one_correct_choice"));
     }
-    let audio_choices = kind == QuestionKind::TextToAudio;
+    let audio_choices = kind.has_audio_choices();
     if choices
         .iter()
         .any(|choice| choice.element_id.is_some() != audio_choices)
@@ -147,9 +157,9 @@ pub struct QuestionResponse {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct QuestionChoiceResponse {
-    /// Set for every kind but `text_to_audio`.
+    /// Set for every kind but `text_to_audio` and `translation_to_audio`.
     pub text: Option<String>,
-    /// Set for `text_to_audio`: the element whose audio this choice is.
+    /// Set for `text_to_audio` and `translation_to_audio`: the element whose audio this choice is.
     pub element_id: Option<Uuid>,
     /// The audio of `elementId`, null when that element has none.
     pub audio: Option<AudioResponse>,
@@ -224,6 +234,20 @@ async fn quiz_element_kind(
     Ok(kind)
 }
 
+/// The kind of a question's source element, checked for the question's kind.
+async fn source_element_kind(
+    conn: &mut sqlx::PgConnection,
+    course_id: Uuid,
+    element_id: Uuid,
+    question_kind: QuestionKind,
+) -> Result<String, AppError> {
+    let kind = quiz_element_kind(conn, course_id, element_id, "sourceElementId").await?;
+    if question_kind == QuestionKind::TranslationToAudio && kind == "letter" {
+        return Err(AppError::invalid_field("sourceElementId", "no_translation"));
+    }
+    Ok(kind)
+}
+
 /// Writes the question's kind, source and choices, replacing the choices it
 /// had.
 async fn write_question(
@@ -232,13 +256,8 @@ async fn write_question(
     question_id: Uuid,
     content: &QuestionContent<'_>,
 ) -> Result<(), AppError> {
-    let source_kind = quiz_element_kind(
-        conn,
-        course_id,
-        content.source_element_id,
-        "sourceElementId",
-    )
-    .await?;
+    let source_kind =
+        source_element_kind(conn, course_id, content.source_element_id, content.kind).await?;
     if content.source_form.is_some()
         && (content.kind != QuestionKind::TextToAudio || source_kind != "letter")
     {
@@ -303,13 +322,8 @@ async fn create_question(
 ) -> Result<Created<QuestionResponse>, AppError> {
     let mut tx = state.pool.begin().await?;
     let (course_id, position) = lock_for_append(&mut tx, Child::Question, path.section_id).await?;
-    let source_kind = quiz_element_kind(
-        &mut tx,
-        course_id,
-        body.source_element_id,
-        "sourceElementId",
-    )
-    .await?;
+    let source_kind =
+        source_element_kind(&mut tx, course_id, body.source_element_id, body.kind).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO questions (section_id, course_id, position, kind, source_element_id, \
          source_element_kind) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",

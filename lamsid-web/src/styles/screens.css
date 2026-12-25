@@ -447,6 +447,11 @@
 	padding: var(--space-3) 0;
 }
 
+.quiz-source__translation {
+	font-size: var(--text-lg);
+	text-align: center;
+}
+
 .choices {
 	display: flex;
 	flex-direction: column;
