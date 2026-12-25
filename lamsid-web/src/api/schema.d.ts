@@ -836,7 +836,8 @@ export interface components {
             kind: components["schemas"]["QuestionKind"];
             /**
              * Format: uuid
-             * @description A `letter`, `phrase` or `verse` of the same course.
+             * @description A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+             *     translation for `translation_to_audio` to show.
              */
             sourceElementId: string;
             /**
@@ -1050,8 +1051,8 @@ export interface components {
          */
         ProblemCode: "malformed_request" | "not_authenticated" | "invalid_credentials" | "forbidden" | "email_not_verified" | "not_found" | "email_taken" | "email_already_verified" | "super_admin_locked" | "kind_not_allowed" | "element_in_use" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "verification_code_invalid" | "verification_code_expired" | "oidc_sign_in_expired" | "oidc_email_missing" | "too_many_requests" | "internal_error" | "not_implemented" | "email_delivery_failed" | "oidc_provider_failed";
         /**
-         * @description A choice is a `text`, or, in a `text_to_audio` question, the audio of an
-         *     element of the same course, named by `elementId`.
+         * @description A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`
+         *     question, the audio of an element of the same course, named by `elementId`.
          */
         QuestionChoiceRequest: {
             correct: boolean;
@@ -1065,14 +1066,14 @@ export interface components {
             correct: boolean;
             /**
              * Format: uuid
-             * @description Set for `text_to_audio`: the element whose audio this choice is.
+             * @description Set for `text_to_audio` and `translation_to_audio`: the element whose audio this choice is.
              */
             elementId?: string | null;
-            /** @description Set for every kind but `text_to_audio`. */
+            /** @description Set for every kind but `text_to_audio` and `translation_to_audio`. */
             text?: string | null;
         };
         /** @description What the question shows of its source element, and what the choices are. */
-        QuestionKind: "audio_to_text" | "text_to_audio" | "text_to_translation" | "audio_to_translation";
+        QuestionKind: "audio_to_text" | "text_to_audio" | "text_to_translation" | "audio_to_translation" | "translation_to_audio";
         QuestionPath: {
             /** Format: uuid */
             questionId: string;
@@ -1258,7 +1259,8 @@ export interface components {
             kind: components["schemas"]["QuestionKind"];
             /**
              * Format: uuid
-             * @description A `letter`, `phrase` or `verse` of the same course.
+             * @description A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+             *     translation for `translation_to_audio` to show.
              */
             sourceElementId: string;
             /**

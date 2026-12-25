@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fr } from "@/i18n/fr";
 import * as attempts from "@/offline/attempts";
 import { pendingAttempts } from "@/offline/attempts";
-import { alphabetCourse, darijaCourse } from "@/test/fixtures";
+import { alphabetCourse, darijaCourse, question } from "@/test/fixtures";
 import { publish, renderApp, setOnline, signedIn } from "@/test/render";
 import { fakeApi } from "@/test/server";
 
@@ -200,6 +200,35 @@ describe("quiz", () => {
 		await next(user);
 
 		expect(await screen.findByText("100 %")).toBeInTheDocument();
+	});
+
+	it("shows a translation and asks for the audio of its phrase", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = darijaCourse();
+		const section = course.sections[0];
+		const [first, second] = section?.lessons[0]?.elements ?? [];
+		if (!section || !first || !second) {
+			throw new Error("two phrases expected");
+		}
+		section.questions = [
+			question(section.id, "translation_to_audio", first, [first, second]),
+		];
+		publish(fake, course);
+
+		const { user } = renderApp(`/sections/${section.id}/quiz`);
+
+		expect(
+			await screen.findByRole("heading", {
+				name: fr.quiz.prompt.translation_to_audio,
+			}),
+		).toBeInTheDocument();
+		expect(screen.getByText("Comment vas-tu ?")).toBeInTheDocument();
+		expect(screen.queryByText("وَاشْ رَاكْ؟")).not.toBeInTheDocument();
+		await answer(user, "Audio 2");
+		expect(screen.getByRole("status")).toHaveTextContent(
+			`${fr.quiz.wrong}${fr.quiz.answer} Audio 1`,
+		);
 	});
 
 	it("runs offline, queues the attempt and sends it when the network returns", async () => {

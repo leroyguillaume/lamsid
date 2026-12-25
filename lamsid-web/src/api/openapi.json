@@ -4632,7 +4632,7 @@
 						"$ref": "#/components/schemas/QuestionKind"
 					},
 					"sourceElementId": {
-						"description": "A `letter`, `phrase` or `verse` of the same course.",
+						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` to show.",
 						"type": "string",
 						"format": "uuid"
 					},
@@ -5292,7 +5292,7 @@
 				]
 			},
 			"QuestionChoiceRequest": {
-				"description": "A choice is a `text`, or, in a `text_to_audio` question, the audio of an\nelement of the same course, named by `elementId`.",
+				"description": "A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`\nquestion, the audio of an element of the same course, named by `elementId`.",
 				"type": "object",
 				"properties": {
 					"correct": {
@@ -5336,7 +5336,7 @@
 						"type": "boolean"
 					},
 					"elementId": {
-						"description": "Set for `text_to_audio`: the element whose audio this choice is.",
+						"description": "Set for `text_to_audio` and `translation_to_audio`: the element whose audio this choice is.",
 						"type": [
 							"string",
 							"null"
@@ -5344,7 +5344,7 @@
 						"format": "uuid"
 					},
 					"text": {
-						"description": "Set for every kind but `text_to_audio`.",
+						"description": "Set for every kind but `text_to_audio` and `translation_to_audio`.",
 						"type": [
 							"string",
 							"null"
@@ -5377,6 +5377,11 @@
 						"description": "Play the source's audio; the choices are translations.",
 						"type": "string",
 						"const": "audio_to_translation"
+					},
+					{
+						"description": "Show the source's translation; the choices are audios of elements.",
+						"type": "string",
+						"const": "translation_to_audio"
 					}
 				]
 			},
@@ -5897,7 +5902,7 @@
 						"$ref": "#/components/schemas/QuestionKind"
 					},
 					"sourceElementId": {
-						"description": "A `letter`, `phrase` or `verse` of the same course.",
+						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` to show.",
 						"type": "string",
 						"format": "uuid"
 					},

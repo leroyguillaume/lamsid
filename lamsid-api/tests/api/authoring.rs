@@ -537,6 +537,92 @@ async fn keeps_quiz_elements_inside_the_course_and_out_of_texts(pool: PgPool) {
     reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
 }
 
+/// A `translation_to_audio` question on `source`.
+fn translation_to_audio(source: &str, other: &str) -> Value {
+    json!({
+        "kind": "translation_to_audio",
+        "sourceElementId": source,
+        "choices": [
+            { "elementId": source, "correct": true },
+            { "elementId": other, "correct": false },
+        ],
+    })
+}
+
+#[sqlx::test]
+async fn asks_for_the_audio_of_a_translation(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let source = admin.phrase(&lesson, "شكرا").await;
+    let other = admin.phrase(&lesson, "سلام").await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            translation_to_audio(&source, &other),
+        )
+        .await;
+
+    reply.expect(StatusCode::CREATED);
+    let question = reply.json();
+    assert_eq!(question["kind"], "translation_to_audio");
+    assert_eq!(question["choices"][1]["elementId"], other.as_str());
+}
+
+#[sqlx::test]
+async fn refuses_to_ask_for_the_translation_of_a_letter(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let letter = admin.letter(&lesson).await;
+    let other = admin.phrase(&lesson, "سلام").await;
+
+    let reply = admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            translation_to_audio(&letter, &other),
+        )
+        .await;
+
+    reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(reply.json()["errors"][0]["field"], "sourceElementId");
+}
+
+#[sqlx::test]
+async fn refuses_to_turn_a_phrase_into_a_letter_while_its_translation_is_asked(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let (_, section, lesson) = admin.course("arabic").await;
+    let source = admin.phrase(&lesson, "شكرا").await;
+    let other = admin.phrase(&lesson, "سلام").await;
+    admin
+        .post(
+            &format!("/v1/sections/{section}/questions"),
+            translation_to_audio(&source, &other),
+        )
+        .await
+        .expect(StatusCode::CREATED);
+
+    let reply = admin
+        .put(
+            &format!("/v1/elements/{source}"),
+            json!({
+                "kind": "letter",
+                "character": "ب",
+                "name": "bā'",
+                "isolated": "ب",
+                "initial": "بـ",
+                "medial": "ـبـ",
+                "final": "ـب",
+            }),
+        )
+        .await;
+
+    reply.expect(StatusCode::CONFLICT);
+    assert_eq!(reply.code(), "element_in_use");
+}
+
 #[sqlx::test]
 async fn refuses_to_delete_or_empty_an_element_a_question_uses(pool: PgPool) {
     let app = TestApp::new(pool);

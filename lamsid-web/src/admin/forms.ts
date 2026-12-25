@@ -12,6 +12,7 @@ import type {
 	QuestionKind,
 	QuestionRequest,
 } from "@/api/types";
+import { audioChoices } from "@/learning/questions";
 import { newId } from "@/lib/uuid";
 
 /** What is wrong with a field, by the rule it breaks; the form words it. */
@@ -21,6 +22,7 @@ export type FieldProblem =
 	| { rule: "range"; min: number; max: number }
 	| { rule: "oneCorrect" }
 	| { rule: "needsAudio" }
+	| { rule: "needsTranslation" }
 	/** The API refused the value, for a rule the form does not check itself. */
 	| { rule: "invalid" };
 
@@ -322,11 +324,6 @@ export function playsSource(kind: QuestionKind): boolean {
 	return kind === "audio_to_text" || kind === "audio_to_translation";
 }
 
-/** Whether the question's choices are audios of elements rather than texts. */
-export function audioChoices(kind: QuestionKind): boolean {
-	return kind === "text_to_audio";
-}
-
 /** Whether the question can show one of its source's forms: a letter's, to match with an audio. */
 export function showsForm(
 	kind: QuestionKind,
@@ -349,7 +346,10 @@ export function validateQuestion(
 				? { rule: "required" }
 				: playsSource(draft.kind) && !hasAudio(source)
 					? { rule: "needsAudio" }
-					: undefined,
+					: draft.kind === "translation_to_audio" &&
+							elements.get(source)?.kind === "letter"
+						? { rule: "needsTranslation" }
+						: undefined,
 		],
 		[
 			"choices",

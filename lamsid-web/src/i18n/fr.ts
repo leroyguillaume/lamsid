@@ -159,6 +159,7 @@ export const fr = {
 			text_to_translation_phrase: "Que veut dire cette phrase ?",
 			text_to_translation_verse: "Que veut dire ce verset ?",
 			audio_to_translation: "Que veut dire ce que tu entends ?",
+			translation_to_audio: "Quel audio correspond à cette traduction ?",
 		},
 		audioChoice: "Audio {{number}}",
 		listenChoice: "Écouter l'audio {{number}}",
@@ -374,6 +375,7 @@ export const fr = {
 				text_to_audio: "Texte → audio",
 				text_to_translation: "Texte → traduction",
 				audio_to_translation: "Audio → traduction",
+				translation_to_audio: "Traduction → audio",
 			},
 			source: "Élément source",
 			form: "Forme",
@@ -393,6 +395,7 @@ export const fr = {
 			range: "Entre {{min}} et {{max}}.",
 			oneCorrect: "Coche une bonne réponse.",
 			needsAudio: "Cet élément n'a pas d'audio.",
+			needsTranslation: "Une lettre n'a pas de traduction.",
 			invalid: "Valeur refusée.",
 		},
 		users: {
