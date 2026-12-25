@@ -1,12 +1,13 @@
-import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
-import { COURSES_PER_PAGE, listCourses } from "@/admin/api";
+import { orderCourses } from "@/admin/api";
+import { useAction } from "@/admin/useAction";
 import type { CourseStatus } from "@/api/types";
-import { RadioGroup } from "@/components/admin/Fields";
-import { Pager } from "@/components/admin/Pager";
+import { MoveButtons } from "@/components/admin/Controls";
+import { FormError, RadioGroup } from "@/components/admin/Fields";
 import { Icon } from "@/components/Icon";
 import { ErrorState, Loading } from "@/components/Status";
+import { fetchCourses } from "@/data/repository";
 import { courseCategory } from "@/learning/category";
 import { useResource } from "@/lib/useResource";
 
@@ -16,28 +17,36 @@ function readStatus(value: string | null): StatusFilter {
 	return value === "draft" || value === "published" ? value : "all";
 }
 
-/** Every course, drafts included, in the order of their titles. */
+/** Every course, drafts included, in the order learners see them. */
 export function CourseListPage() {
 	const { t } = useTranslation();
 	const [params, setParams] = useSearchParams();
 	const status = readStatus(params.get("status"));
-	const page = Math.max(1, Number(params.get("page")) || 1);
-	const load = useCallback(
-		() => listCourses(page, status === "all" ? undefined : status),
-		[page, status],
-	);
-	const courses = useResource(load);
+	const courses = useResource(fetchCourses);
+	const reorder = useAction();
 
-	const show = (next: { status?: StatusFilter; page?: number }) => {
-		const nextStatus = next.status ?? status;
-		const query = new URLSearchParams();
-		if (nextStatus !== "all") {
-			query.set("status", nextStatus);
+	const all = courses.status === "ready" ? courses.data : [];
+	const shown = all.filter((c) => status === "all" || c.status === status);
+
+	const moveCourse = (index: number, offset: -1 | 1) => {
+		const moved = shown[index];
+		const neighbour = shown[index + offset];
+		if (!moved || !neighbour) {
+			return;
 		}
-		if ((next.page ?? 1) > 1) {
-			query.set("page", String(next.page));
-		}
-		setParams(query);
+		const ids = all.map((course) => course.id);
+		const target = ids.indexOf(neighbour.id);
+		void reorder.run(async () => {
+			try {
+				await orderCourses(
+					ids
+						.toSpliced(ids.indexOf(moved.id), 1)
+						.toSpliced(target, 0, moved.id),
+				);
+			} finally {
+				courses.reload();
+			}
+		});
 	};
 
 	return (
@@ -51,7 +60,9 @@ export function CourseListPage() {
 						{ value: "draft", label: t("admin.courses.drafts") },
 						{ value: "published", label: t("admin.courses.published") },
 					]}
-					onChange={(value) => show({ status: value })}
+					onChange={(value) =>
+						setParams(value === "all" ? {} : { status: value })
+					}
 				/>
 				<Link to="/admin/courses/new" className="button button--primary">
 					<Icon name="plus" />
@@ -64,42 +75,42 @@ export function CourseListPage() {
 			) : null}
 			{courses.status === "ready" ? (
 				<>
-					{courses.data.items.length === 0 ? (
+					{shown.length === 0 ? (
 						<p className="empty">{t("admin.courses.empty")}</p>
 					) : (
-						<ul className="card-list">
-							{courses.data.items.map((course) => (
-								<li key={course.id}>
+						<ol className="edit-list">
+							{shown.map((course, index) => (
+								<li key={course.id} className="edit-list__item">
 									<Link
 										to={`/admin/courses/${course.id}`}
-										className="course-card"
+										className="edit-list__label"
 									>
-										<div className="course-card__body">
-											<p className="course-card__title">{course.title}</p>
-											<p className="course-card__meta">
-												{t(`course.kind.${courseCategory(course)}`)}
-											</p>
-										</div>
-										<span
-											className={
-												course.status === "draft"
-													? "chip chip--amber"
-													: "chip chip--green"
-											}
-										>
-											{t(`admin.status.${course.status}`)}
-										</span>
+										<p>{course.title}</p>
+										<p className="edit-list__meta">
+											{t(`course.kind.${courseCategory(course)}`)}
+											<span
+												className={
+													course.status === "draft"
+														? "chip chip--amber"
+														: "chip chip--green"
+												}
+											>
+												{t(`admin.status.${course.status}`)}
+											</span>
+										</p>
 									</Link>
+									<MoveButtons
+										name={course.title}
+										index={index}
+										count={shown.length}
+										disabled={reorder.busy}
+										onMove={(offset) => moveCourse(index, offset)}
+									/>
 								</li>
 							))}
-						</ul>
+						</ol>
 					)}
-					<Pager
-						page={courses.data.page}
-						perPage={COURSES_PER_PAGE}
-						total={courses.data.total}
-						onPage={(next) => show({ page: next })}
-					/>
+					<FormError message={reorder.message} />
 				</>
 			) : null}
 		</>

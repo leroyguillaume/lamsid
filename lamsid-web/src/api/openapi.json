@@ -913,7 +913,7 @@
 					"Catalogue"
 				],
 				"summary": "List the courses",
-				"description": "Users see the `published` courses; admins see every course and may filter on `status`. Sorted by title.",
+				"description": "Users see the `published` courses; admins see every course and may filter on `status`. In the order the admins gave them.",
 				"operationId": "listCourses",
 				"parameters": [
 					{
@@ -1043,6 +1043,7 @@
 					"Course authoring"
 				],
 				"summary": "Create a course",
+				"description": "The new course comes last.",
 				"operationId": "createCourse",
 				"requestBody": {
 					"description": "A new course starts as a `draft`.",
@@ -1075,6 +1076,98 @@
 								}
 							}
 						}
+					},
+					"400": {
+						"description": "The body is not JSON (`malformed_request`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Requires the `admin` role or above (`forbidden`). The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "The body is not `application/json` (`unsupported_media_type`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "The body does not match the schema or breaks a rule (`validation_failed`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				],
+				"x-required-role": "admin"
+			}
+		},
+		"/v1/course-order": {
+			"put": {
+				"tags": [
+					"Course authoring"
+				],
+				"summary": "Reorder the courses",
+				"description": "`courseIds` must list every course, drafts included, exactly once, or the request fails with `422`.",
+				"operationId": "updateCourseOrder",
+				"requestBody": {
+					"description": "Every course, drafts included, each once, in the new order.",
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateCourseOrderRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "no content"
 					},
 					"400": {
 						"description": "The body is not JSON (`malformed_request`).",
@@ -5707,6 +5800,23 @@
 				},
 				"required": [
 					"body"
+				]
+			},
+			"UpdateCourseOrderRequest": {
+				"description": "Every course, drafts included, each once, in the new order.",
+				"type": "object",
+				"properties": {
+					"courseIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"minItems": 1
+					}
+				},
+				"required": [
+					"courseIds"
 				]
 			},
 			"UpdateCourseRequest": {

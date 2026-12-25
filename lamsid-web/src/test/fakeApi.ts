@@ -478,8 +478,7 @@ export function handlers(fake: FakeApi) {
 					: url.searchParams.get("status");
 			const courses = fake.courses
 				.map((c) => c.course)
-				.filter((c) => status === null || c.status === status)
-				.sort((a, b) => a.title.localeCompare(b.title));
+				.filter((c) => status === null || c.status === status);
 			const body: Schemas["CourseResponsePage"] = page(courses, url);
 			return HttpResponse.json(body);
 		}),

@@ -2,7 +2,6 @@ import { ApiError, api, call } from "@/api/client";
 import type {
 	AssignableRole,
 	Audio,
-	CourseStatus,
 	CreateCourse,
 	ElementRequest,
 	QuestionRequest,
@@ -11,21 +10,10 @@ import type {
 } from "@/api/types";
 import { logger } from "@/lib/logger";
 
-export const COURSES_PER_PAGE = 20;
 export const USERS_PER_PAGE = 20;
 
-export function listCourses(page: number, status: CourseStatus | undefined) {
-	return call(
-		api.GET("/v1/courses", {
-			params: {
-				query: {
-					page,
-					perPage: COURSES_PER_PAGE,
-					...(status ? { status } : {}),
-				},
-			},
-		}),
-	);
+export function orderCourses(courseIds: string[]) {
+	return call(api.PUT("/v1/course-order", { body: { courseIds } }));
 }
 
 export function getCourse(courseId: string) {

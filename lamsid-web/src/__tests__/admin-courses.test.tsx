@@ -48,6 +48,48 @@ describe("admin space", () => {
 		expect(screen.queryByText("Alphabet arabe")).not.toBeInTheDocument();
 		expect(fake.requests).toContain("GET /v1/courses");
 	});
+
+	it("moves a course", async () => {
+		const fake = fakeApi();
+		signedIn(fake, "admin");
+		publish(fake, alphabetCourse(), darijaCourse(), fatihaCourse());
+		const titles = fake.courses.map((c) => c.course.title);
+		const { user } = renderApp("/admin");
+
+		await user.click(
+			await screen.findByRole("button", { name: `Monter : ${titles[2]}` }),
+		);
+
+		await waitFor(() =>
+			expect(
+				screen.getAllByRole("listitem").map((item) => item.textContent),
+			).toEqual([
+				expect.stringContaining(titles[0] ?? ""),
+				expect.stringContaining(titles[2] ?? ""),
+				expect.stringContaining(titles[1] ?? ""),
+			]),
+		);
+	});
+
+	it("moves a course past the next one shown when the list is filtered", async () => {
+		const fake = fakeApi();
+		signedIn(fake, "admin");
+		publish(fake, alphabetCourse(), asDraft(darijaCourse()), fatihaCourse());
+		const [first, draft, last] = fake.courses.map((c) => c.course.id);
+		const { user } = renderApp("/admin?status=published");
+
+		await user.click(
+			await screen.findByRole("button", { name: "Descendre : Alphabet arabe" }),
+		);
+
+		await waitFor(() =>
+			expect(fake.courses.map((c) => c.course.id)).toEqual([
+				draft,
+				last,
+				first,
+			]),
+		);
+	});
 });
 
 describe("creating a course", () => {

@@ -146,8 +146,9 @@ progress, gamification), and the least role it requires as `x-required-role`.
   `/v1/sections/{sectionId}`, `/v1/lessons/{lessonId}`, `/v1/elements/{elementId}`,
   `/v1/questions/{questionId}` — and created under its parent (`POST
   /v1/lessons/{lessonId}/elements`). The order of children is a resource of its own
-  (`PUT /v1/lessons/{lessonId}/element-order`), so a reorder is one idempotent request. The
-  caller's own data hangs under `/v1/users/me`.
+  (`PUT /v1/lessons/{lessonId}/element-order`), so a reorder is one idempotent request; the
+  courses, which have no parent, have theirs at `PUT /v1/course-order`. The caller's own data
+  hangs under `/v1/users/me`.
 - **Whole documents for reading.** A course comes with its outline, a section with its lessons
   and its quiz, a lesson with its elements: a screen is one request. The size of these documents
   is bounded by what an admin writes, so they are not paginated; the lists of courses, users and
@@ -211,6 +212,8 @@ erDiagram
 
 - **A course** is `arabic`, with a `variant` (`literary` or `darija`), or `islam`, without one.
   It is a `draft` or `published`; users see published courses only. There is no review step.
+  The courses have one order, drafts and kinds together, which admins set and the catalogue
+  follows; a new course comes last.
   Deleting a course deletes its content, its audios and its enrollments, progress included; the
   XP and the badges earned in it stay with their users.
 - **A section** holds lessons then a quiz; **a lesson** is a page of **elements**, each of one
@@ -239,7 +242,8 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
 - each element kind fills its own columns and leaves the others null, checked per kind;
 - a question has at least two choices and exactly one correct, checked at commit by a deferred
   constraint trigger, since a question and its choices are written together;
-- positions are unique per parent, deferred so that a reorder rewrites them in one transaction;
+- positions are unique per parent, and among all courses, deferred so that a reorder rewrites them
+  in one transaction;
 - there is one `super_admin`, and emails are stored lower-cased, unique;
 - an identity, the issuer and subject of a provider's user, belongs to one user, who has at most one
   per issuer; an account created from one has no password;

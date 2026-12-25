@@ -13,8 +13,8 @@ use validator::{Validate, ValidationError};
 use super::{
     AppState, TAG_AUTHORING, TAG_CATALOGUE,
     content::{
-        AudioScope, COURSE_COLUMNS, Child, CourseRow, audio_keys_below, reorder, sees_drafts,
-        visible_course,
+        AudioScope, COURSE_COLUMNS, Child, CourseRow, audio_keys_below, lock_course_order, reorder,
+        reorder_courses, sees_drafts, visible_course,
     },
     error::{AppError, ProblemCode, violated_constraint},
     extract::{AdminRole, ApiPath, ListQuery, Session, ValidJson},
@@ -159,6 +159,14 @@ pub struct UpdateSectionOrderRequest {
     pub section_ids: Vec<Uuid>,
 }
 
+/// Every course, drafts included, each once, in the new order.
+#[derive(Debug, Deserialize, JsonSchema, Validate)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCourseOrderRequest {
+    #[validate(length(min = 1))]
+    pub course_ids: Vec<Uuid>,
+}
+
 pub fn routes() -> ApiRouter<AppState> {
     ApiRouter::new()
         .api_route(
@@ -169,13 +177,26 @@ pub fn routes() -> ApiRouter<AppState> {
                     .summary("List the courses")
                     .description(
                         "Users see the `published` courses; admins see every course and may \
-                         filter on `status`. Sorted by title.",
+                         filter on `status`. In the order the admins gave them.",
                     )
             })
             .post_with(create_course, |op| {
                 op.id("createCourse")
                     .tag(TAG_AUTHORING)
                     .summary("Create a course")
+                    .description("The new course comes last.")
+            }),
+        )
+        .api_route(
+            "/v1/course-order",
+            put_with(update_course_order, |op| {
+                op.id("updateCourseOrder")
+                    .tag(TAG_AUTHORING)
+                    .summary("Reorder the courses")
+                    .description(
+                        "`courseIds` must list every course, drafts included, exactly once, or \
+                         the request fails with `422`.",
+                    )
             }),
         )
         .api_route(
@@ -250,7 +271,7 @@ async fn list_courses(
     .await?;
     let courses: Vec<CourseRow> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT {COURSE_COLUMNS} FROM courses WHERE {FILTER} \
-         ORDER BY title, id LIMIT $4 OFFSET $5"
+         ORDER BY position LIMIT $4 OFFSET $5"
     )))
     .bind(query.filter.kind)
     .bind(query.filter.variant)
@@ -268,16 +289,20 @@ async fn create_course(
     session: Session<AdminRole>,
     ValidJson(body): ValidJson<CreateCourseRequest>,
 ) -> Result<Created<CourseResponse>, AppError> {
+    let mut tx = state.pool.begin().await?;
+    let position = lock_course_order(&mut tx).await?;
     let course: CourseRow = sqlx::query_as(AssertSqlSafe(format!(
-        "INSERT INTO courses (kind, variant, title, description) VALUES ($1, $2, $3, $4) \
-         RETURNING {COURSE_COLUMNS}"
+        "INSERT INTO courses (kind, variant, title, description, position) \
+         VALUES ($1, $2, $3, $4, $5) RETURNING {COURSE_COLUMNS}"
     )))
     .bind(body.kind)
     .bind(body.variant)
     .bind(&body.title)
     .bind(&body.description)
-    .fetch_one(&state.pool)
+    .bind(position)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     tracing::info!(course_id = %course.id, user_id = %session.user_id, "course created");
     Ok(Created {
         location: format!("/v1/courses/{}", course.id),
@@ -400,6 +425,18 @@ async fn delete_course(
         );
         state.audio.delete_quietly(&audio_keys).await;
     }
+    Ok(NoContent)
+}
+
+async fn update_course_order(
+    State(state): State<AppState>,
+    session: Session<AdminRole>,
+    ValidJson(body): ValidJson<UpdateCourseOrderRequest>,
+) -> Result<NoContent, AppError> {
+    let mut tx = state.pool.begin().await?;
+    reorder_courses(&mut tx, &body.course_ids, "courseIds").await?;
+    tx.commit().await?;
+    tracing::info!(user_id = %session.user_id, "courses reordered");
     Ok(NoContent)
 }
 

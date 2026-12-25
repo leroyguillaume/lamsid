@@ -308,6 +308,23 @@ export function authoringHandlers(fake: FakeApi) {
 			fake.courses.push(pkg);
 			return HttpResponse.json(pkg.course, { status: 201 });
 		}),
+		http.put(`${API}/course-order`, async ({ request }) => {
+			const denied = deny(request, "admin");
+			if (denied) {
+				return denied;
+			}
+			const { courseIds } =
+				(await request.json()) as Schemas["UpdateCourseOrderRequest"];
+			const courses = fake.courses.map((c) => c.course);
+			if (!sameIds(courses, courseIds)) {
+				return problem(422, "validation_failed", ["courseIds"]);
+			}
+			fake.courses.sort(
+				(a, b) =>
+					courseIds.indexOf(a.course.id) - courseIds.indexOf(b.course.id),
+			);
+			return new HttpResponse(null, { status: 204 });
+		}),
 		http.put(`${API}/courses/:courseId`, async ({ request, params }) => {
 			const denied = deny(request, "admin");
 			if (denied) {

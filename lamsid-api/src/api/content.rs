@@ -199,6 +199,58 @@ pub async fn reorder(
     .bind(parent_id)
     .fetch_all(&mut *conn)
     .await?;
+    let moved = rewrite_positions(conn, table, &current, ids, field).await?;
+    tracing::debug!(?child, %parent_id, moved, "children reordered");
+    Ok(())
+}
+
+/// Makes the writers of the course order queue until the transaction ends,
+/// and returns the position after the last course.
+///
+/// # Errors
+///
+/// Fails when the database does.
+pub async fn lock_course_order(conn: &mut PgConnection) -> Result<i32, AppError> {
+    // Courses have no parent row to lock, and a lock on their table would
+    // deadlock with a content edit, which locks its course and then updates it.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('course_order', 0))")
+        .execute(&mut *conn)
+        .await?;
+    let position = sqlx::query_scalar("SELECT coalesce(max(position) + 1, 0) FROM courses")
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(position)
+}
+
+/// Rewrites the positions of the courses in the order of `ids`, which must
+/// list each course exactly once; `field` names `ids` in the request.
+///
+/// # Errors
+///
+/// `validation_failed` when `ids` is not a permutation of the courses.
+pub async fn reorder_courses(
+    conn: &mut PgConnection,
+    ids: &[Uuid],
+    field: &str,
+) -> Result<(), AppError> {
+    lock_course_order(conn).await?;
+    let current: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM courses")
+        .fetch_all(&mut *conn)
+        .await?;
+    let moved = rewrite_positions(conn, "courses", &current, ids, field).await?;
+    tracing::debug!(moved, "courses reordered");
+    Ok(())
+}
+
+/// Numbers the rows of `table` in the order of `ids`, a permutation of
+/// `current`, and returns how many moved.
+async fn rewrite_positions(
+    conn: &mut PgConnection,
+    table: &str,
+    current: &[Uuid],
+    ids: &[Uuid],
+    field: &str,
+) -> Result<u64, AppError> {
     let wanted: HashSet<&Uuid> = ids.iter().collect();
     if wanted.len() != ids.len()
         || wanted.len() != current.len()
@@ -215,8 +267,7 @@ pub async fn reorder(
     .execute(&mut *conn)
     .await?
     .rows_affected();
-    tracing::debug!(?child, %parent_id, moved, "children reordered");
-    Ok(())
+    Ok(moved)
 }
 
 pub const ELEMENT_COLUMNS: &str = "elements.id, elements.lesson_id, elements.kind, \

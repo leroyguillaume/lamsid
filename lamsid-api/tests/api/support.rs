@@ -315,6 +315,16 @@ impl Client<'_> {
         (course, section, lesson)
     }
 
+    pub async fn titled_course(&self, title: &str) -> String {
+        self.post(
+            "/v1/courses",
+            json!({ "kind": "islam", "title": title, "description": "" }),
+        )
+        .await
+        .expect(StatusCode::CREATED)
+        .id()
+    }
+
     pub async fn section(&self, course: &str, title: &str) -> String {
         self.post(
             &format!("/v1/courses/{course}/sections"),
