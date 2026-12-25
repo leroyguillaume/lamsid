@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
-import type { Choice, Question, Section } from "@/api/types";
+import type { Choice, LessonElement, Question, Section } from "@/api/types";
 import { ArabicText } from "@/components/ArabicText";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { Icon } from "@/components/Icon";
@@ -16,10 +16,11 @@ import {
 	loadSection,
 } from "@/data/repository";
 import { localDate } from "@/learning/dates";
+import { checkList } from "@/learning/list";
 import type { PendingAttempt } from "@/learning/progress";
 import { attemptOutcome } from "@/learning/progress";
 import { audioChoices, showsTranslation } from "@/learning/questions";
-import { scoreAnswers } from "@/learning/score";
+import { type Answer, scoreAnswers } from "@/learning/score";
 import { prepareQuiz } from "@/learning/shuffle";
 import { isArabic } from "@/lib/format";
 import { logger } from "@/lib/logger";
@@ -39,8 +40,8 @@ type PromptKey =
 	| "translation_to_audio"
 	| "translation_to_text";
 
-function promptKey(question: Question): PromptKey {
-	const source = question.source.kind;
+function promptKey(question: Question): PromptKey | undefined {
+	const source = question.source?.kind;
 	switch (question.kind) {
 		case "audio_to_text":
 			return source === "letter" ? "audio_to_text_letter" : "audio_to_text";
@@ -55,11 +56,16 @@ function promptKey(question: Question): PromptKey {
 		case "translation_to_audio":
 		case "translation_to_text":
 			return question.kind;
+		case "list":
+			return undefined;
 	}
 }
 
 /** The Arabic the question shows of its source. */
-function sourceText({ source: element, sourceForm }: Question): string {
+function sourceText(
+	element: LessonElement,
+	sourceForm: Question["sourceForm"],
+): string {
 	switch (element.kind) {
 		case "letter":
 			return sourceForm ? element[sourceForm] : element.character;
@@ -73,6 +79,9 @@ function sourceText({ source: element, sourceForm }: Question): string {
 
 function QuestionSource({ question }: { question: Question }) {
 	const { source } = question;
+	if (!source) {
+		return null;
+	}
 	const playsAudio =
 		question.kind === "audio_to_text" ||
 		question.kind === "audio_to_translation";
@@ -100,7 +109,7 @@ function QuestionSource({ question }: { question: Question }) {
 				quran={source.kind === "verse"}
 				as="p"
 			>
-				{sourceText(question)}
+				{sourceText(source, question.sourceForm)}
 			</ArabicText>
 		</div>
 	);
@@ -214,13 +223,98 @@ function Choices({ question, selected, revealed, onSelect }: ChoicesProps) {
 	);
 }
 
+interface ListAnswersProps {
+	formId: string;
+	question: Question;
+	typed: readonly string[];
+	revealed: boolean;
+	onType: (index: number, text: string) => void;
+	onValidate: () => void;
+}
+
+/** One field per expected answer of a `list` question. */
+function ListAnswers({
+	formId,
+	question,
+	typed,
+	revealed,
+	onType,
+	onValidate,
+}: ListAnswersProps) {
+	const { t } = useTranslation();
+	const { found } = checkList(typed, question.choices);
+	return (
+		<form
+			id={formId}
+			onSubmit={(event) => {
+				event.preventDefault();
+				onValidate();
+			}}
+		>
+			<ol className="choices">
+				{typed.map((text, index) => {
+					const state = revealed
+						? found[index]
+							? "correct"
+							: "wrong"
+						: "idle";
+					return (
+						// biome-ignore lint/suspicious/noArrayIndexKey: the fields are fixed for the question.
+						<li key={index}>
+							<div className={`choice choice--${state}`}>
+								<input
+									type="text"
+									className="choice__input"
+									aria-label={t("quiz.listAnswer", { number: index + 1 })}
+									value={text}
+									readOnly={revealed}
+									autoComplete="off"
+									autoCapitalize="none"
+									spellCheck={false}
+									onChange={(event) => onType(index, event.target.value)}
+								/>
+								<ChoiceMark state={state} />
+							</div>
+						</li>
+					);
+				})}
+			</ol>
+		</form>
+	);
+}
+
+/** What the right answer was, to show after a wrong one. */
+function useAnswerText(question: Question, typed: readonly string[]) {
+	const { t } = useTranslation();
+	if (question.kind === "list") {
+		return {
+			label: t("quiz.missing"),
+			answer: checkList(typed, question.choices)
+				.missing.map((choice) => choice.text)
+				.join(" · "),
+		};
+	}
+	const correct = question.choices.find((choice) => choice.correct);
+	return {
+		label: t("quiz.answer"),
+		answer:
+			correct && audioChoices(question.kind)
+				? t("quiz.audioChoice", {
+						number: question.choices.indexOf(correct) + 1,
+					})
+				: (correct?.text ?? ""),
+	};
+}
+
 function Feedback({
 	question,
-	selected,
+	typed,
+	correct,
 	onContinue,
 }: {
 	question: Question;
-	selected: Choice;
+	typed: readonly string[];
+	correct: boolean;
 	onContinue: () => void;
 }) {
 	const { t } = useTranslation();
@@ -228,25 +322,20 @@ function Feedback({
 	useEffect(() => {
 		continueButton.current?.focus();
 	}, []);
-	const correct = question.choices.find((c) => c.correct);
-	const answer = audioChoices(question.kind)
-		? t("quiz.audioChoice", {
-				number: question.choices.indexOf(correct ?? selected) + 1,
-			})
-		: (correct?.text ?? "");
-	const tone = selected.correct ? "correct" : "wrong";
+	const { label, answer } = useAnswerText(question, typed);
+	const tone = correct ? "correct" : "wrong";
 	return (
 		<div className="feedback-layer">
 			<div className={`feedback feedback--${tone}`} role="status">
 				<span className="feedback__mark">
-					<Icon name={selected.correct ? "check" : "close"} size={40} />
+					<Icon name={correct ? "check" : "close"} size={40} />
 				</span>
 				<p className="feedback__title">
-					{selected.correct ? t("quiz.correct") : t("quiz.wrong")}
+					{correct ? t("quiz.correct") : t("quiz.wrong")}
 				</p>
-				{selected.correct ? null : (
+				{correct ? null : (
 					<p className="feedback__answer">
-						{t("quiz.answer")}{" "}
+						{label}{" "}
 						{isArabic(answer) ? (
 							<ArabicText size="md">{answer}</ArabicText>
 						) : (
@@ -267,6 +356,11 @@ function Feedback({
 	);
 }
 
+/** The empty fields of a `list` question, none for any other. */
+function emptyAnswers(question: Question | undefined): string[] {
+	return question?.kind === "list" ? question.choices.map(() => "") : [];
+}
+
 interface QuizRunnerProps {
 	section: Section;
 	progress: CourseProgressView;
@@ -284,8 +378,10 @@ function QuizRunner({
 	const { submitAttempt } = useOffline();
 	const [questions] = useState(() => prepareQuiz(section.questions));
 	const [index, setIndex] = useState(0);
-	const [answers, setAnswers] = useState<Choice[]>([]);
+	const [answers, setAnswers] = useState<Answer[]>([]);
 	const [selected, setSelected] = useState<Choice>();
+	const [typed, setTyped] = useState(() => emptyAnswers(questions[0]));
+	const listFormId = useId();
 	const [revealed, setRevealed] = useState(false);
 	const [result, setResult] = useState<QuizResultData>();
 	const [saveFailed, setSaveFailed] = useState(false);
@@ -294,7 +390,7 @@ function QuizRunner({
 	const courseUrl = `/courses/${section.courseId}`;
 	const question = questions[index];
 
-	const finish = async (all: Choice[]) => {
+	const finish = async (all: Answer[]) => {
 		setSaveFailed(false);
 		try {
 			if (!pendingAttempt.current) {
@@ -374,13 +470,26 @@ function QuizRunner({
 		);
 	}
 
+	const prompt = promptKey(question);
+	const isList = question.kind === "list";
+	const answer: Answer | undefined = isList
+		? typed.some((text) => text.trim() !== "")
+			? { correct: checkList(typed, question.choices).missing.length === 0 }
+			: undefined
+		: selected;
+	const reveal = () => {
+		if (answer) {
+			setRevealed(true);
+		}
+	};
 	const next = () => {
-		if (!selected) {
+		if (!answer) {
 			return;
 		}
-		const all = [...answers, selected];
+		const all = [...answers, answer];
 		setAnswers(all);
 		setSelected(undefined);
+		setTyped(emptyAnswers(questions[index + 1]));
 		setRevealed(false);
 		if (index + 1 < questions.length) {
 			setIndex(index + 1);
@@ -407,31 +516,46 @@ function QuizRunner({
 			</div>
 			<main className="flow__body">
 				<h1 className="flow__title">
-					{t(`quiz.prompt.${promptKey(question)}`)}
+					{prompt ? t(`quiz.prompt.${prompt}`) : question.prompt}
 				</h1>
 				<QuestionSource key={question.id} question={question} />
-				<Choices
-					question={question}
-					selected={selected}
-					revealed={revealed}
-					onSelect={setSelected}
-				/>
+				{isList ? (
+					<ListAnswers
+						formId={listFormId}
+						question={question}
+						typed={typed}
+						revealed={revealed}
+						onType={(at, text) =>
+							setTyped(typed.map((old, i) => (i === at ? text : old)))
+						}
+						onValidate={reveal}
+					/>
+				) : (
+					<Choices
+						question={question}
+						selected={selected}
+						revealed={revealed}
+						onSelect={setSelected}
+					/>
+				)}
 			</main>
 			<div className="flow__footer">
 				<button
-					type="button"
+					type={isList ? "submit" : "button"}
+					form={isList ? listFormId : undefined}
 					className="button button--primary button--block"
-					disabled={!selected || revealed}
-					onClick={() => setRevealed(true)}
+					disabled={!answer || revealed}
+					onClick={isList ? undefined : reveal}
 				>
 					{t("quiz.validate")}
 				</button>
 			</div>
-			{revealed && selected ? (
+			{revealed && answer ? (
 				<Feedback
 					key={question.id}
 					question={question}
-					selected={selected}
+					typed={typed}
+					correct={answer.correct}
 					onContinue={next}
 				/>
 			) : null}

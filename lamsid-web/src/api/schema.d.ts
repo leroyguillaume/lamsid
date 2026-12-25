@@ -854,15 +854,18 @@ export interface components {
          *     }
          */
         CreateQuestionRequest: {
-            /** @description Exactly one is correct. */
+            /** @description Exactly one is correct, among 6 at most; in a `list` question, all are. */
             choices: components["schemas"]["QuestionChoiceRequest"][];
             kind: components["schemas"]["QuestionKind"];
+            /** @description What a `list` question asks. Null for any other question. */
+            prompt?: string | null;
             /**
              * Format: uuid
-             * @description A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+             * @description Null for a `list` question, required for any other: a `letter`, `phrase`
+             *     or `verse` of the same course; a `letter` has no
              *     translation for `translation_to_audio` or `translation_to_text` to show.
              */
-            sourceElementId: string;
+            sourceElementId?: string | null;
             /**
              * @description The form a `text_to_audio` question shows of a `letter`, its character
              *     when null. Null for any other question.
@@ -1076,14 +1079,19 @@ export interface components {
         /**
          * @description A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`
          *     question, the audio of an element of the same course, named by `elementId`.
+         *     In a `list` question, it is an answer to type.
          */
         QuestionChoiceRequest: {
+            /** @description The other wordings a `list` question takes for `text`. */
+            accepted?: string[] | null;
             correct: boolean;
             /** Format: uuid */
             elementId?: string | null;
             text?: string | null;
         };
         QuestionChoiceResponse: {
+            /** @description The other wordings a `list` question takes for `text`. */
+            accepted: string[];
             /** @description The audio of `elementId`, null when that element has none. */
             audio?: components["schemas"]["AudioResponse"] | null;
             correct: boolean;
@@ -1096,7 +1104,7 @@ export interface components {
             text?: string | null;
         };
         /** @description What the question shows of its source element, and what the choices are. */
-        QuestionKind: "audio_to_text" | "text_to_audio" | "text_to_translation" | "audio_to_translation" | "translation_to_audio" | "translation_to_text";
+        QuestionKind: "audio_to_text" | "text_to_audio" | "text_to_translation" | "audio_to_translation" | "translation_to_audio" | "translation_to_text" | "list";
         QuestionPath: {
             /** Format: uuid */
             questionId: string;
@@ -1107,13 +1115,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["QuestionKind"];
+            /** @description What a `list` question asks. Null for any other question. */
+            prompt?: string | null;
             /** Format: uuid */
             sectionId: string;
             /**
              * @description The element the question is about, whole, so that the question can be
-             *     shown without loading its lesson.
+             *     shown without loading its lesson. Null for a `list` question.
              */
-            source: components["schemas"]["ElementResponse"];
+            source?: components["schemas"]["ElementResponse"] | null;
             /** @description The form to show of the source letter, its character when null. */
             sourceForm?: components["schemas"]["LetterForm"] | null;
         };
@@ -1281,15 +1291,18 @@ export interface components {
         };
         /** @description The whole question: the choices replace the previous ones. */
         UpdateQuestionRequest: {
-            /** @description Exactly one is correct. */
+            /** @description Exactly one is correct, among 6 at most; in a `list` question, all are. */
             choices: components["schemas"]["QuestionChoiceRequest"][];
             kind: components["schemas"]["QuestionKind"];
+            /** @description What a `list` question asks. Null for any other question. */
+            prompt?: string | null;
             /**
              * Format: uuid
-             * @description A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+             * @description Null for a `list` question, required for any other: a `letter`, `phrase`
+             *     or `verse` of the same course; a `letter` has no
              *     translation for `translation_to_audio` or `translation_to_text` to show.
              */
-            sourceElementId: string;
+            sourceElementId?: string | null;
             /**
              * @description The form a `text_to_audio` question shows of a `letter`, its character
              *     when null. Null for any other question.

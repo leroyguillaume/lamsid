@@ -4713,20 +4713,32 @@
 				"type": "object",
 				"properties": {
 					"choices": {
-						"description": "Exactly one is correct.",
+						"description": "Exactly one is correct, among 6 at most; in a `list` question, all are.",
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/QuestionChoiceRequest"
 						},
-						"maxItems": 6,
+						"maxItems": 12,
 						"minItems": 2
 					},
 					"kind": {
 						"$ref": "#/components/schemas/QuestionKind"
 					},
+					"prompt": {
+						"description": "What a `list` question asks. Null for any other question.",
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300,
+						"minLength": 1
+					},
 					"sourceElementId": {
-						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` or `translation_to_text` to show.",
-						"type": "string",
+						"description": "Null for a `list` question, required for any other: a `letter`, `phrase`\nor `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` or `translation_to_text` to show.",
+						"type": [
+							"string",
+							"null"
+						],
 						"format": "uuid"
 					},
 					"sourceForm": {
@@ -4761,7 +4773,6 @@
 				},
 				"required": [
 					"kind",
-					"sourceElementId",
 					"choices"
 				]
 			},
@@ -5385,9 +5396,20 @@
 				]
 			},
 			"QuestionChoiceRequest": {
-				"description": "A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`\nquestion, the audio of an element of the same course, named by `elementId`.",
+				"description": "A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`\nquestion, the audio of an element of the same course, named by `elementId`.\nIn a `list` question, it is an answer to type.",
 				"type": "object",
 				"properties": {
+					"accepted": {
+						"description": "The other wordings a `list` question takes for `text`.",
+						"type": [
+							"array",
+							"null"
+						],
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 20
+					},
 					"correct": {
 						"type": "boolean"
 					},
@@ -5414,6 +5436,13 @@
 			"QuestionChoiceResponse": {
 				"type": "object",
 				"properties": {
+					"accepted": {
+						"description": "The other wordings a `list` question takes for `text`.",
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
 					"audio": {
 						"description": "The audio of `elementId`, null when that element has none.",
 						"anyOf": [
@@ -5445,7 +5474,8 @@
 					}
 				},
 				"required": [
-					"correct"
+					"correct",
+					"accepted"
 				]
 			},
 			"QuestionKind": {
@@ -5480,6 +5510,11 @@
 						"description": "Show the source's translation; the choices are Arabic texts.",
 						"type": "string",
 						"const": "translation_to_text"
+					},
+					{
+						"description": "Show the question's `prompt`; the choices are the answers to type, in any\norder.",
+						"type": "string",
+						"const": "list"
 					}
 				]
 			},
@@ -5512,15 +5547,25 @@
 					"kind": {
 						"$ref": "#/components/schemas/QuestionKind"
 					},
+					"prompt": {
+						"description": "What a `list` question asks. Null for any other question.",
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"sectionId": {
 						"type": "string",
 						"format": "uuid"
 					},
 					"source": {
-						"description": "The element the question is about, whole, so that the question can be\nshown without loading its lesson.",
-						"allOf": [
+						"description": "The element the question is about, whole, so that the question can be\nshown without loading its lesson. Null for a `list` question.",
+						"anyOf": [
 							{
 								"$ref": "#/components/schemas/ElementResponse"
+							},
+							{
+								"type": "null"
 							}
 						]
 					},
@@ -5540,7 +5585,6 @@
 					"id",
 					"sectionId",
 					"kind",
-					"source",
 					"choices"
 				]
 			},
@@ -6005,20 +6049,32 @@
 				"type": "object",
 				"properties": {
 					"choices": {
-						"description": "Exactly one is correct.",
+						"description": "Exactly one is correct, among 6 at most; in a `list` question, all are.",
 						"type": "array",
 						"items": {
 							"$ref": "#/components/schemas/QuestionChoiceRequest"
 						},
-						"maxItems": 6,
+						"maxItems": 12,
 						"minItems": 2
 					},
 					"kind": {
 						"$ref": "#/components/schemas/QuestionKind"
 					},
+					"prompt": {
+						"description": "What a `list` question asks. Null for any other question.",
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300,
+						"minLength": 1
+					},
 					"sourceElementId": {
-						"description": "A `letter`, `phrase` or `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` or `translation_to_text` to show.",
-						"type": "string",
+						"description": "Null for a `list` question, required for any other: a `letter`, `phrase`\nor `verse` of the same course; a `letter` has no\ntranslation for `translation_to_audio` or `translation_to_text` to show.",
+						"type": [
+							"string",
+							"null"
+						],
 						"format": "uuid"
 					},
 					"sourceForm": {
@@ -6035,7 +6091,6 @@
 				},
 				"required": [
 					"kind",
-					"sourceElementId",
 					"choices"
 				]
 			},

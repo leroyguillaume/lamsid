@@ -35,6 +35,9 @@ pub enum QuestionKind {
     TranslationToAudio,
     /// Show the source's translation; the choices are Arabic texts.
     TranslationToText,
+    /// Show the question's `prompt`; the choices are the answers to type, in any
+    /// order.
+    List,
 }
 
 impl QuestionKind {
@@ -59,6 +62,7 @@ pub enum LetterForm {
 
 /// A choice is a `text`, or, in a `text_to_audio` or `translation_to_audio`
 /// question, the audio of an element of the same course, named by `elementId`.
+/// In a `list` question, it is an answer to type.
 #[derive(Debug, Serialize, Deserialize, JsonSchema, Validate)]
 #[serde(rename_all = "camelCase")]
 #[validate(schema(function = check_choice_answer))]
@@ -67,6 +71,19 @@ pub struct QuestionChoiceRequest {
     pub text: Option<String>,
     pub element_id: Option<Uuid>,
     pub correct: bool,
+    /// The other wordings a `list` question takes for `text`.
+    #[validate(length(max = 20), custom(function = check_accepted))]
+    pub accepted: Option<Vec<String>>,
+}
+
+fn check_accepted(accepted: &[String]) -> Result<(), ValidationError> {
+    if accepted
+        .iter()
+        .any(|wording| wording.trim().is_empty() || wording.chars().count() > 200)
+    {
+        return Err(ValidationError::new("length"));
+    }
+    Ok(())
 }
 
 fn check_choice_answer(choice: &QuestionChoiceRequest) -> Result<(), ValidationError> {
@@ -92,14 +109,18 @@ fn check_choice_answer(choice: &QuestionChoiceRequest) -> Result<(), ValidationE
 })))]
 pub struct CreateQuestionRequest {
     pub kind: QuestionKind,
-    /// A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+    /// Null for a `list` question, required for any other: a `letter`, `phrase`
+    /// or `verse` of the same course; a `letter` has no
     /// translation for `translation_to_audio` or `translation_to_text` to show.
-    pub source_element_id: Uuid,
+    pub source_element_id: Option<Uuid>,
+    /// What a `list` question asks. Null for any other question.
+    #[validate(length(min = 1, max = 300))]
+    pub prompt: Option<String>,
     /// The form a `text_to_audio` question shows of a `letter`, its character
     /// when null. Null for any other question.
     pub source_form: Option<LetterForm>,
-    /// Exactly one is correct.
-    #[validate(length(min = 2, max = 6), nested)]
+    /// Exactly one is correct, among 6 at most; in a `list` question, all are.
+    #[validate(length(min = 2, max = 12), nested)]
     pub choices: Vec<QuestionChoiceRequest>,
 }
 
@@ -109,21 +130,56 @@ pub struct CreateQuestionRequest {
 #[validate(schema(function = check_update_choices))]
 pub struct UpdateQuestionRequest {
     pub kind: QuestionKind,
-    /// A `letter`, `phrase` or `verse` of the same course; a `letter` has no
+    /// Null for a `list` question, required for any other: a `letter`, `phrase`
+    /// or `verse` of the same course; a `letter` has no
     /// translation for `translation_to_audio` or `translation_to_text` to show.
-    pub source_element_id: Uuid,
+    pub source_element_id: Option<Uuid>,
+    /// What a `list` question asks. Null for any other question.
+    #[validate(length(min = 1, max = 300))]
+    pub prompt: Option<String>,
     /// The form a `text_to_audio` question shows of a `letter`, its character
     /// when null. Null for any other question.
     pub source_form: Option<LetterForm>,
-    /// Exactly one is correct.
-    #[validate(length(min = 2, max = 6), nested)]
+    /// Exactly one is correct, among 6 at most; in a `list` question, all are.
+    #[validate(length(min = 2, max = 12), nested)]
     pub choices: Vec<QuestionChoiceRequest>,
 }
 
-fn check_choices(
+const MAX_CHOICES: usize = 6;
+
+fn check_content(
     kind: QuestionKind,
+    source_element_id: Option<Uuid>,
+    prompt: Option<&str>,
     choices: &[QuestionChoiceRequest],
 ) -> Result<(), ValidationError> {
+    let is_list = kind == QuestionKind::List;
+    if prompt.is_some_and(|prompt| !prompt.trim().is_empty()) != is_list {
+        return Err(ValidationError::new("prompt_kind_mismatch"));
+    }
+    if source_element_id.is_none() != is_list {
+        return Err(ValidationError::new("source_kind_mismatch"));
+    }
+    if is_list {
+        return if choices
+            .iter()
+            .all(|choice| choice.correct && choice.text.is_some())
+        {
+            Ok(())
+        } else {
+            Err(ValidationError::new("choice_kind_mismatch"))
+        };
+    }
+    if choices.len() > MAX_CHOICES
+        || choices.iter().any(|choice| {
+            choice
+                .accepted
+                .as_ref()
+                .is_some_and(|accepted| !accepted.is_empty())
+        })
+    {
+        return Err(ValidationError::new("choice_kind_mismatch"));
+    }
     if choices.iter().filter(|choice| choice.correct).count() != 1 {
         return Err(ValidationError::new("exactly_one_correct_choice"));
     }
@@ -138,11 +194,21 @@ fn check_choices(
 }
 
 fn check_create_choices(request: &CreateQuestionRequest) -> Result<(), ValidationError> {
-    check_choices(request.kind, &request.choices)
+    check_content(
+        request.kind,
+        request.source_element_id,
+        request.prompt.as_deref(),
+        &request.choices,
+    )
 }
 
 fn check_update_choices(request: &UpdateQuestionRequest) -> Result<(), ValidationError> {
-    check_choices(request.kind, &request.choices)
+    check_content(
+        request.kind,
+        request.source_element_id,
+        request.prompt.as_deref(),
+        &request.choices,
+    )
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -152,8 +218,10 @@ pub struct QuestionResponse {
     pub section_id: Uuid,
     pub kind: QuestionKind,
     /// The element the question is about, whole, so that the question can be
-    /// shown without loading its lesson.
-    pub source: ElementResponse,
+    /// shown without loading its lesson. Null for a `list` question.
+    pub source: Option<ElementResponse>,
+    /// What a `list` question asks. Null for any other question.
+    pub prompt: Option<String>,
     /// The form to show of the source letter, its character when null.
     pub source_form: Option<LetterForm>,
     /// In the order the admin wrote them.
@@ -170,6 +238,8 @@ pub struct QuestionChoiceResponse {
     /// The audio of `elementId`, null when that element has none.
     pub audio: Option<AudioResponse>,
     pub correct: bool,
+    /// The other wordings a `list` question takes for `text`.
+    pub accepted: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -213,7 +283,8 @@ pub fn routes() -> ApiRouter<AppState> {
 /// What both the creation and the update of a question write.
 struct QuestionContent<'a> {
     kind: QuestionKind,
-    source_element_id: Uuid,
+    source_element_id: Option<Uuid>,
+    prompt: Option<&'a str>,
     source_form: Option<LetterForm>,
     choices: &'a [QuestionChoiceRequest],
 }
@@ -240,18 +311,22 @@ async fn quiz_element_kind(
     Ok(kind)
 }
 
-/// The kind of a question's source element, checked for the question's kind.
+/// The kind of a question's source element, checked for the question's kind;
+/// none for a question without a source.
 async fn source_element_kind(
     conn: &mut sqlx::PgConnection,
     course_id: Uuid,
-    element_id: Uuid,
+    element_id: Option<Uuid>,
     question_kind: QuestionKind,
-) -> Result<String, AppError> {
+) -> Result<Option<String>, AppError> {
+    let Some(element_id) = element_id else {
+        return Ok(None);
+    };
     let kind = quiz_element_kind(conn, course_id, element_id, "sourceElementId").await?;
     if question_kind.shows_translation() && kind == "letter" {
         return Err(AppError::invalid_field("sourceElementId", "no_translation"));
     }
-    Ok(kind)
+    Ok(Some(kind))
 }
 
 /// Writes the question's kind, source and choices, replacing the choices it
@@ -265,7 +340,7 @@ async fn write_question(
     let source_kind =
         source_element_kind(conn, course_id, content.source_element_id, content.kind).await?;
     if content.source_form.is_some()
-        && (content.kind != QuestionKind::TextToAudio || source_kind != "letter")
+        && (content.kind != QuestionKind::TextToAudio || source_kind.as_deref() != Some("letter"))
     {
         return Err(AppError::invalid_field("sourceForm", "not_allowed"));
     }
@@ -292,19 +367,21 @@ async fn write_question(
         .await?;
     sqlx::query(
         "UPDATE questions SET kind = $2, source_element_id = $3, source_element_kind = $4, \
-         source_form = $5 WHERE id = $1",
+         source_form = $5, prompt = $6 WHERE id = $1",
     )
     .bind(question_id)
     .bind(content.kind)
     .bind(content.source_element_id)
     .bind(&source_kind)
     .bind(content.source_form)
+    .bind(content.prompt)
     .execute(&mut *conn)
     .await?;
     for (position, (choice, element_kind)) in content.choices.iter().zip(choice_kinds).enumerate() {
         sqlx::query(
             "INSERT INTO choices (question_id, course_id, question_kind, position, text, \
-             element_id, element_kind, correct) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             element_id, element_kind, correct, accepted) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(question_id)
         .bind(course_id)
@@ -314,6 +391,7 @@ async fn write_question(
         .bind(choice.element_id)
         .bind(element_kind)
         .bind(choice.correct)
+        .bind(choice.accepted.as_deref().unwrap_or_default())
         .execute(&mut *conn)
         .await?;
     }
@@ -332,7 +410,7 @@ async fn create_question(
         source_element_kind(&mut tx, course_id, body.source_element_id, body.kind).await?;
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO questions (section_id, course_id, position, kind, source_element_id, \
-         source_element_kind) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+         source_element_kind, prompt) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(path.section_id)
     .bind(course_id)
@@ -340,6 +418,7 @@ async fn create_question(
     .bind(body.kind)
     .bind(body.source_element_id)
     .bind(&source_kind)
+    .bind(body.prompt.as_deref())
     .fetch_one(&mut *tx)
     .await?;
     write_question(
@@ -349,6 +428,7 @@ async fn create_question(
         &QuestionContent {
             kind: body.kind,
             source_element_id: body.source_element_id,
+            prompt: body.prompt.as_deref(),
             source_form: body.source_form,
             choices: &body.choices,
         },
@@ -383,6 +463,7 @@ async fn update_question(
         &QuestionContent {
             kind: body.kind,
             source_element_id: body.source_element_id,
+            prompt: body.prompt.as_deref(),
             source_form: body.source_form,
             choices: &body.choices,
         },
@@ -417,6 +498,7 @@ mod tests {
             text: Some("réponse".to_owned()),
             element_id: None,
             correct,
+            accepted: None,
         }
     }
 
@@ -425,13 +507,15 @@ mod tests {
             text: None,
             element_id: Some(Uuid::nil()),
             correct,
+            accepted: None,
         }
     }
 
     fn request(kind: QuestionKind, choices: Vec<QuestionChoiceRequest>) -> CreateQuestionRequest {
         CreateQuestionRequest {
             kind,
-            source_element_id: Uuid::nil(),
+            source_element_id: Some(Uuid::nil()),
+            prompt: None,
             source_form: None,
             choices,
         }
@@ -485,11 +569,46 @@ mod tests {
             text: Some("réponse".to_owned()),
             element_id: Some(Uuid::nil()),
             correct: false,
+            accepted: None,
         };
         assert!(
             request(QuestionKind::AudioToText, vec![text(true), both])
                 .validate()
                 .is_err()
         );
+    }
+
+    fn list(choices: Vec<QuestionChoiceRequest>) -> CreateQuestionRequest {
+        CreateQuestionRequest {
+            source_element_id: None,
+            prompt: Some("Cite les saisons".to_owned()),
+            ..request(QuestionKind::List, choices)
+        }
+    }
+
+    #[test]
+    fn takes_a_list_whose_answers_are_all_correct() {
+        assert!(list(vec![text(true), text(true)]).validate().is_ok());
+        assert!(list(vec![text(true), text(false)]).validate().is_err());
+    }
+
+    #[test]
+    fn rejects_a_list_without_a_prompt() {
+        let mut question = list(vec![text(true), text(true)]);
+        question.prompt = None;
+
+        let result = question.validate();
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn rejects_other_wordings_outside_a_list() {
+        let mut worded = text(true);
+        worded.accepted = Some(vec!["autre".to_owned()]);
+
+        let result = request(QuestionKind::AudioToText, vec![worded, text(false)]).validate();
+
+        assert!(result.is_err());
     }
 }

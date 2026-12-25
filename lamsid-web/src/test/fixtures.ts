@@ -87,14 +87,43 @@ export function question(
 		source,
 		choices: choices.map((choice, index) =>
 			typeof choice === "string"
-				? { text: choice, elementId: null, audio: null, correct: index === 0 }
+				? {
+						text: choice,
+						elementId: null,
+						audio: null,
+						correct: index === 0,
+						accepted: [],
+					}
 				: {
 						text: null,
 						elementId: choice.id,
 						audio: choice.audio ?? null,
 						correct: index === 0,
+						accepted: [],
 					},
 		),
+	};
+}
+
+/** A `list` question, each answer followed by the other wordings it takes. */
+export function listQuestion(
+	sectionId: string,
+	prompt: string,
+	answers: readonly [string, ...string[]][],
+): Question {
+	return {
+		id: id(),
+		sectionId,
+		kind: "list",
+		source: null,
+		prompt,
+		choices: answers.map(([text, ...accepted]) => ({
+			text,
+			elementId: null,
+			audio: null,
+			correct: true,
+			accepted,
+		})),
 	};
 }
 

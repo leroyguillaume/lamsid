@@ -499,7 +499,8 @@ struct QuestionRow {
     id: Uuid,
     section_id: Uuid,
     kind: QuestionKind,
-    source_element_id: Uuid,
+    source_element_id: Option<Uuid>,
+    prompt: Option<String>,
     source_form: Option<LetterForm>,
 }
 
@@ -509,6 +510,7 @@ struct ChoiceRow {
     text: Option<String>,
     element_id: Option<Uuid>,
     correct: bool,
+    accepted: Vec<String>,
 }
 
 /// The quizzes of the sections, each section's questions in order, with
@@ -522,7 +524,7 @@ pub async fn load_section_questions(
     section_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Vec<QuestionResponse>>, AppError> {
     let questions: Vec<QuestionRow> = sqlx::query_as(
-        "SELECT id, section_id, kind, source_element_id, source_form FROM questions \
+        "SELECT id, section_id, kind, source_element_id, prompt, source_form FROM questions \
          WHERE section_id = ANY($1) ORDER BY section_id, position",
     )
     .bind(section_ids)
@@ -530,7 +532,7 @@ pub async fn load_section_questions(
     .await?;
     let question_ids: Vec<Uuid> = questions.iter().map(|question| question.id).collect();
     let choices: Vec<ChoiceRow> = sqlx::query_as(
-        "SELECT question_id, text, element_id, correct FROM choices \
+        "SELECT question_id, text, element_id, correct, accepted FROM choices \
          WHERE question_id = ANY($1) ORDER BY question_id, position",
     )
     .bind(&question_ids)
@@ -538,7 +540,7 @@ pub async fn load_section_questions(
     .await?;
     let element_ids: Vec<Uuid> = questions
         .iter()
-        .map(|question| question.source_element_id)
+        .filter_map(|question| question.source_element_id)
         .chain(choices.iter().filter_map(|choice| choice.element_id))
         .collect();
     let elements: Vec<ElementRow> = sqlx::query_as(AssertSqlSafe(format!(
@@ -565,13 +567,15 @@ pub async fn load_section_questions(
                 element_id: choice.element_id,
                 audio,
                 correct: choice.correct,
+                accepted: choice.accepted,
             });
     }
     let mut by_section: HashMap<Uuid, Vec<QuestionResponse>> = HashMap::new();
     for question in questions {
-        let Some(source) = elements.get(&question.source_element_id).cloned() else {
-            continue;
-        };
+        let source = question
+            .source_element_id
+            .and_then(|id| elements.get(&id))
+            .cloned();
         by_section
             .entry(question.section_id)
             .or_default()
@@ -580,6 +584,7 @@ pub async fn load_section_questions(
                 section_id: question.section_id,
                 kind: question.kind,
                 source,
+                prompt: question.prompt,
                 source_form: question.source_form,
                 choices: choices_by_question.remove(&question.id).unwrap_or_default(),
             });

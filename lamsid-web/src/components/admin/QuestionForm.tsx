@@ -1,8 +1,8 @@
 import { type FormEvent, useId, useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-	CHOICES_MAX,
 	CHOICES_MIN,
+	choicesMax,
 	choicesReducer,
 	elementLabel,
 	hasProblems,
@@ -33,6 +33,7 @@ const KINDS: readonly QuestionKind[] = [
 	"audio_to_translation",
 	"translation_to_audio",
 	"translation_to_text",
+	"list",
 ];
 
 const FORMS: readonly LetterForm[] = ["initial", "medial", "final"];
@@ -120,16 +121,19 @@ export function QuestionForm({
 	const [initial] = useState(() => questionDraft(question));
 	const [kind, setKind] = useState(initial.kind);
 	const [sourceElementId, setSource] = useState(initial.sourceElementId);
+	const [prompt, setPrompt] = useState(initial.prompt);
 	const [sourceForm, setSourceForm] = useState(initial.sourceForm);
 	const [choices, dispatch] = useReducer(choicesReducer, initial.choices);
 	const [checked, setChecked] = useState(false);
 	const [saved, setSaved] = useState(false);
 	const { busy, message, fieldProblems, run } = useAction();
 	const source = elements.get(sourceElementId);
+	const isList = kind === "list";
 	const formShown = showsForm(kind, source);
 	const draft: QuestionDraft = {
 		kind,
 		sourceElementId,
+		prompt,
 		sourceForm: formShown ? sourceForm : "",
 		choices,
 	};
@@ -179,26 +183,38 @@ export function QuestionForm({
 						))}
 					</select>
 				</div>
-				<div className="question-head__source">
-					<ElementSelect
-						label={t("admin.quiz.source")}
-						value={sourceElementId}
-						groups={groups}
-						accepts={(element) => element.kind !== "text"}
-						problem={text("sourceElementId")}
-						onChange={(id) => {
-							setSource(id);
+				{isList ? (
+					<TextField
+						label={t("admin.quiz.prompt")}
+						value={prompt}
+						problem={problems.prompt}
+						onChange={(value) => {
+							setPrompt(value);
 							touched();
 						}}
 					/>
-					{source?.audio ? (
-						<AudioPlayer
-							audio={source.audio}
-							variant="button"
-							label={t("common.listen")}
+				) : (
+					<div className="question-head__source">
+						<ElementSelect
+							label={t("admin.quiz.source")}
+							value={sourceElementId}
+							groups={groups}
+							accepts={(element) => element.kind !== "text"}
+							problem={text("sourceElementId")}
+							onChange={(id) => {
+								setSource(id);
+								touched();
+							}}
 						/>
-					) : null}
-				</div>
+						{source?.audio ? (
+							<AudioPlayer
+								audio={source.audio}
+								variant="button"
+								label={t("common.listen")}
+							/>
+						) : null}
+					</div>
+				)}
 				{formShown ? (
 					<div className="field">
 						<label htmlFor={formId}>{t("admin.quiz.form")}</label>
@@ -224,7 +240,7 @@ export function QuestionForm({
 			</div>
 			<fieldset className="choices-editor">
 				<legend className="choices-editor__legend">
-					{t("admin.quiz.choices")}
+					{t(isList ? "admin.quiz.answers" : "admin.quiz.choices")}
 				</legend>
 				{text("choices") ? (
 					<p className="field__error">{text("choices")}</p>
@@ -237,24 +253,26 @@ export function QuestionForm({
 							<li
 								key={choice.key}
 								className={
-									choice.correct
+									choice.correct && !isList
 										? "choice-row choice-row--correct"
 										: "choice-row"
 								}
 							>
-								<label className="choice-row__correct">
-									<input
-										type="radio"
-										name={correctName}
-										checked={choice.correct}
-										aria-label={t("admin.quiz.correctChoice", { number })}
-										onChange={() => {
-											dispatch({ type: "correct", key: choice.key });
-											touched();
-										}}
-									/>
-									<span aria-hidden="true">{t("admin.quiz.correct")}</span>
-								</label>
+								{isList ? null : (
+									<label className="choice-row__correct">
+										<input
+											type="radio"
+											name={correctName}
+											checked={choice.correct}
+											aria-label={t("admin.quiz.correctChoice", { number })}
+											onChange={() => {
+												dispatch({ type: "correct", key: choice.key });
+												touched();
+											}}
+										/>
+										<span aria-hidden="true">{t("admin.quiz.correct")}</span>
+									</label>
+								)}
 								{audioChoices(kind) ? (
 									<div className="choice-row__audio">
 										<ElementSelect
@@ -295,6 +313,22 @@ export function QuestionForm({
 										}}
 									/>
 								)}
+								{isList ? (
+									<TextField
+										label={t("admin.quiz.accepted", { number })}
+										value={choice.accepted}
+										problem={undefined}
+										className="choice-row__text"
+										onChange={(accepted) => {
+											dispatch({
+												type: "accepted",
+												key: choice.key,
+												accepted,
+											});
+											touched();
+										}}
+									/>
+								) : null}
 								<button
 									type="button"
 									className="icon-button"
@@ -314,9 +348,9 @@ export function QuestionForm({
 				<button
 					type="button"
 					className="button button--ghost button--small"
-					disabled={choices.length >= CHOICES_MAX}
+					disabled={choices.length >= choicesMax(kind)}
 					onClick={() => {
-						dispatch({ type: "add" });
+						dispatch({ type: "add", max: choicesMax(kind) });
 						touched();
 					}}
 				>

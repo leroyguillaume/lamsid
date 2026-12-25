@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fr } from "@/i18n/fr";
 import * as attempts from "@/offline/attempts";
 import { pendingAttempts } from "@/offline/attempts";
-import { alphabetCourse, darijaCourse, question } from "@/test/fixtures";
+import {
+	alphabetCourse,
+	darijaCourse,
+	listQuestion,
+	question,
+} from "@/test/fixtures";
 import { publish, renderApp, setOnline, signedIn } from "@/test/render";
 import { fakeApi } from "@/test/server";
 
@@ -42,7 +47,52 @@ async function takeAlphabetQuiz(user: UserEvent, wrong = 0) {
 	}
 }
 
+/** Opens a quiz whose only question is a list of two answers to type. */
+async function openListQuiz() {
+	const fake = fakeApi();
+	signedIn(fake);
+	const course = darijaCourse();
+	const section = course.sections[0];
+	if (!section) {
+		throw new Error("no section");
+	}
+	section.questions = [
+		listQuestion(section.id, "Cite deux piliers", [
+			["Accomplir la prière", "salat"],
+			["Verser l'aumône", "zakat"],
+		]),
+	];
+	publish(fake, course);
+	const { user } = renderApp(`/sections/${section.id}/quiz`);
+	await screen.findByRole("heading", { name: "Cite deux piliers" });
+	return { user, fake };
+}
+
 describe("quiz", () => {
+	it("scores a list typed in any order", async () => {
+		const { user, fake } = await openListQuiz();
+		await user.type(screen.getByLabelText("Réponse 1"), "zakat");
+		await user.type(screen.getByLabelText("Réponse 2"), "accomplir la priere");
+
+		await user.click(screen.getByRole("button", { name: fr.quiz.validate }));
+
+		expect(screen.getByRole("status")).toHaveTextContent(fr.quiz.correct);
+		await next(user);
+		expect(await screen.findByText("100 %")).toBeInTheDocument();
+		expect([...fake.attempts.values()][0]).toMatchObject({ score: 1 });
+	});
+
+	it("shows the answers missing from a list", async () => {
+		const { user } = await openListQuiz();
+		await user.type(screen.getByLabelText("Réponse 1"), "salat");
+
+		await user.click(screen.getByRole("button", { name: fr.quiz.validate }));
+
+		expect(screen.getByRole("status")).toHaveTextContent(
+			`${fr.quiz.wrong}${fr.quiz.missing} Verser l'aumône`,
+		);
+	});
+
 	it("shows the form of the letter whose audio it asks for", async () => {
 		const fake = fakeApi();
 		signedIn(fake);
