@@ -15,9 +15,9 @@
 		"api:types": "scripts/api-types.sh"
 	},
 	"dependencies": {
-		"@fontsource/amiri": "5.3.1",
-		"@fontsource/amiri-quran": "5.3.1",
-		"@fontsource/nunito": "5.3.1",
+		"@fontsource/amiri": "6.0.0",
+		"@fontsource/amiri-quran": "6.0.0",
+		"@fontsource/nunito": "6.0.0",
 		"i18next": "27.2.16",
 		"idb": "8.0.4",
 		"openapi-fetch": "0.17.0",
