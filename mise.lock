@@ -96,50 +96,50 @@ url = "https://github.com/google/go-containerregistry/releases/download/v0.22.1/
 url_api = "https://api.github.com/repos/google/go-containerregistry/releases/assets/543544437"
 
 [[tools."github:groupbees/pollen"]]
-version = "0.8.0"
+version = "0.9.0"
 backend = "github:groupbees/pollen"
-specifiers = ["0.8.0"]
+specifiers = ["v0.9.0"]
 
 [tools."github:groupbees/pollen"."platforms.linux-arm64"]
-checksum = "sha256:c1ba8549186e95d329657c5328610eda6041ae2978a19bd9d1921bc37e567333"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-aarch64-unknown-linux-musl-v0.8.0.tar.gz"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432623"
+checksum = "sha256:15529aeaaf25fa1d16314034313a5ec53bdf28d814999a8f4721ca0fe196d1dd"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-aarch64-unknown-linux-musl-v0.9.0.tar.gz"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202737"
 provenance = "github-attestations"
 
 [tools."github:groupbees/pollen"."platforms.linux-arm64-musl"]
-checksum = "sha256:c1ba8549186e95d329657c5328610eda6041ae2978a19bd9d1921bc37e567333"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-aarch64-unknown-linux-musl-v0.8.0.tar.gz"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432623"
+checksum = "sha256:15529aeaaf25fa1d16314034313a5ec53bdf28d814999a8f4721ca0fe196d1dd"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-aarch64-unknown-linux-musl-v0.9.0.tar.gz"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202737"
 provenance = "github-attestations"
 
 [tools."github:groupbees/pollen"."platforms.linux-x64"]
-checksum = "sha256:872e1126231db2f70d0393d89445b72eba1c960eb394d724e2e9afd05489d2a8"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-x86_64-unknown-linux-musl-v0.8.0.tar.gz"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432640"
+checksum = "sha256:48ca743b9960abc0083a1eb0bdcd8da38d4185e270a1db36fb986021a1f76055"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-x86_64-unknown-linux-musl-v0.9.0.tar.gz"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202824"
 provenance = "github-attestations"
 
 [tools."github:groupbees/pollen"."platforms.linux-x64-musl"]
-checksum = "sha256:872e1126231db2f70d0393d89445b72eba1c960eb394d724e2e9afd05489d2a8"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-x86_64-unknown-linux-musl-v0.8.0.tar.gz"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432640"
+checksum = "sha256:48ca743b9960abc0083a1eb0bdcd8da38d4185e270a1db36fb986021a1f76055"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-x86_64-unknown-linux-musl-v0.9.0.tar.gz"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202824"
 provenance = "github-attestations"
 
 [tools."github:groupbees/pollen"."platforms.macos-arm64"]
-checksum = "sha256:1c008d6602fb8ce30ce1af519f88a25ea2e802d83607b5f0183e6531f60b79a4"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-aarch64-apple-darwin-v0.8.0.tar.gz"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432618"
+checksum = "sha256:c65f4ef9207d4b81f9ea0e2d5088891e6fbb77c28e428eb1a47abe04d03a563e"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-aarch64-apple-darwin-v0.9.0.tar.gz"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202748"
 provenance = "github-attestations"
 
 [tools."github:groupbees/pollen"."platforms.macos-x64"]
-checksum = "sha256:a8c61082ae6ad92426ef324b45c3d21b3b2091ae5ff6207e4836d727edef87bd"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-x86_64-apple-darwin-v0.8.0.tar.gz"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432619"
+checksum = "sha256:65c7409d6fdb9dbe6d01ae1718ba0bf1650a758a1182427e3ee1d4b7763fff70"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-x86_64-apple-darwin-v0.9.0.tar.gz"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202751"
 provenance = "github-attestations"
 
 [tools."github:groupbees/pollen"."platforms.windows-x64"]
-checksum = "sha256:b0547305f8b43108c5518906732657598e01708cd0b8ffb28d454e52297ef437"
-url = "https://github.com/groupbees/pollen/releases/download/v0.8.0/pollen-x86_64-pc-windows-msvc-v0.8.0.zip"
-url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/804432639"
+checksum = "sha256:e62eabb21384ce0838892289803c6998ffbfa3b137e5b493814d02bacb2ff443"
+url = "https://github.com/groupbees/pollen/releases/download/v0.9.0/pollen-x86_64-pc-windows-msvc-v0.9.0.zip"
+url_api = "https://api.github.com/repos/groupbees/pollen/releases/assets/916202807"
 provenance = "github-attestations"
 
 [[tools."github:helm-unittest/helm-unittest"]]
@@ -190,50 +190,50 @@ url = "https://github.com/helm-unittest/helm-unittest/releases/download/v1.3.0/h
 url_api = "https://api.github.com/repos/helm-unittest/helm-unittest/releases/assets/801365120"
 
 [[tools.hadolint]]
-version = "2.17.0"
+version = "2.18.0"
 backend = "aqua:hadolint/hadolint"
-specifiers = ["2.17.0"]
+specifiers = ["2.18.0"]
 
 [tools.hadolint."platforms.linux-arm64"]
-checksum = "sha256:10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-arm64"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831760"
+checksum = "sha256:61f3c19cecbc4f68966210e2af62add08648b7d321ef60e92f3710b8834cce3f"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-linux-arm64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624820"
 provenance = "github-attestations"
 
 [tools.hadolint."platforms.linux-arm64-musl"]
-checksum = "sha256:10253e832d05a2a0abeae267260d2b046517b7e6249340f55672b6eb300f6ecf"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-arm64"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831760"
+checksum = "sha256:61f3c19cecbc4f68966210e2af62add08648b7d321ef60e92f3710b8834cce3f"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-linux-arm64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624820"
 provenance = "github-attestations"
 
 [tools.hadolint."platforms.linux-x64"]
-checksum = "sha256:f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831763"
+checksum = "sha256:5b4c1223c8490760ac79cc6993233a265c6f939ebd76c6abe86b4780b4753c68"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-linux-x86_64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624819"
 provenance = "github-attestations"
 
 [tools.hadolint."platforms.linux-x64-musl"]
-checksum = "sha256:f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831763"
+checksum = "sha256:5b4c1223c8490760ac79cc6993233a265c6f939ebd76c6abe86b4780b4753c68"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-linux-x86_64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624819"
 provenance = "github-attestations"
 
 [tools.hadolint."platforms.macos-arm64"]
-checksum = "sha256:bb33421eb8104943f62039656aeb8396a2fbc129a3f83f658217c54ca10c04f2"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-macos-arm64"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831756"
+checksum = "sha256:0b79ded0a6621e0b5d2b03c793dfc7e3112ec6ec56e63505aa9ad16a5eb38bb1"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-macos-arm64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624824"
 provenance = "github-attestations"
 
 [tools.hadolint."platforms.macos-x64"]
-checksum = "sha256:e72f0589bdc81a19cc83e4f5ca2f8c74be812fc6c158aacc04a3b56cfe944dc4"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-macos-x86_64"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831757"
+checksum = "sha256:0c7465c4b661bf40d195cd673b9746db4c4dddb74f259ff6856af86453d135e6"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-macos-x86_64"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624826"
 provenance = "github-attestations"
 
 [tools.hadolint."platforms.windows-x64"]
-checksum = "sha256:c091485e4f0aff4756fb55162f47de3188e052f80dcc2faf01b456ab3bd0795a"
-url = "https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-windows-x86_64.exe"
-url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/901831762"
+checksum = "sha256:c169a2c76124487714ccb27c52eef47399b88440cb2b4953053df7ebb114bff1"
+url = "https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-windows-x86_64.exe"
+url_api = "https://api.github.com/repos/hadolint/hadolint/releases/assets/955624823"
 provenance = "github-attestations"
 
 [[tools.helm]]
