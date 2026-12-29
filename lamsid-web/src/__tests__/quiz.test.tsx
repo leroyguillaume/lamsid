@@ -115,6 +115,54 @@ describe("quiz", () => {
 		).toBeInTheDocument();
 	});
 
+	it("stops a choice's audio when the next question offers it too", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		const section = course.sections[0];
+		const asked = section?.questions[1];
+		if (!section || !asked) {
+			throw new Error("no question");
+		}
+		section.questions = [asked, { ...asked, id: crypto.randomUUID() }];
+		publish(fake, course);
+		const { user } = renderApp(`/sections/${section.id}/quiz`);
+		const listen = await screen.findByRole("button", {
+			name: "Écouter l'audio 1",
+		});
+		await waitFor(() => expect(listen).toBeEnabled());
+		await user.click(listen);
+		await screen.findByRole("button", { name: fr.common.pause });
+		await answer(user, "Audio 1");
+
+		await next(user);
+
+		expect(
+			screen.getByRole("button", { name: "Écouter l'audio 1" }),
+		).toBeInTheDocument();
+	});
+
+	it("leaves only the current question's audio on screen", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const course = alphabetCourse();
+		const section = course.sections[0];
+		const heard = section?.questions[0];
+		if (!section || !heard) {
+			throw new Error("no question");
+		}
+		section.questions = [heard, { ...heard, id: crypto.randomUUID() }];
+		publish(fake, course);
+		const { user } = renderApp(`/sections/${section.id}/quiz`);
+		await answer(user, "ا");
+
+		await next(user);
+
+		expect(
+			screen.getAllByRole("button", { name: fr.common.listen }),
+		).toHaveLength(1);
+	});
+
 	it("asks each kind of question and scores a pass", async () => {
 		const fake = fakeApi();
 		signedIn(fake);

@@ -83,7 +83,17 @@ export function AudioPlayer({
 	useEffect(() => {
 		const current = element.current;
 		return () => {
-			current?.pause();
+			if (!current) {
+				return;
+			}
+			current.pause();
+			// A removed element keeps its audio loaded until it is garbage
+			// collected: 63 of them pile up over a 43-question quiz in WebKit.
+			current.removeAttribute("src");
+			current.load();
+			if (playing === current) {
+				playing = undefined;
+			}
 		};
 	}, []);
 

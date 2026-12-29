@@ -20,4 +20,18 @@ describe("audio player", () => {
 		unmount();
 		expect(revoke).toHaveBeenCalledWith("blob:take");
 	});
+
+	it("unloads its audio once gone", () => {
+		const load = vi.spyOn(HTMLMediaElement.prototype, "load");
+		vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:take");
+		const { container, unmount } = render(
+			<AudioPlayer blob={new Blob(["take"], { type: "audio/webm" })} />,
+		);
+		const element = container.querySelector("audio");
+
+		unmount();
+
+		expect(element).not.toHaveAttribute("src");
+		expect(load.mock.contexts).toContain(element);
+	});
 });

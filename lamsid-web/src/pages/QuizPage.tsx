@@ -514,11 +514,11 @@ function QuizRunner({
 					})}
 				</p>
 			</div>
-			<main className="flow__body">
+			<main key={question.id} className="flow__body">
 				<h1 className="flow__title">
 					{prompt ? t(`quiz.prompt.${prompt}`) : question.prompt}
 				</h1>
-				<QuestionSource key={question.id} question={question} />
+				<QuestionSource question={question} />
 				{isList ? (
 					<ListAnswers
 						formId={listFormId}
@@ -552,7 +552,6 @@ function QuizRunner({
 			</div>
 			{revealed && answer ? (
 				<Feedback
-					key={question.id}
 					question={question}
 					typed={typed}
 					correct={answer.correct}
