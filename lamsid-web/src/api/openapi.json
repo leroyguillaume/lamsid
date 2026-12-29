@@ -4158,6 +4158,175 @@
 				]
 			}
 		},
+		"/v1/users/me/daily-quizzes/{category}": {
+			"get": {
+				"tags": [
+					"Progress"
+				],
+				"summary": "Draw a daily quiz",
+				"description": "Up to 35 questions drawn at random from the quizzes of every section the caller passed in the category. Each request draws anew.",
+				"operationId": "getDailyQuiz",
+				"parameters": [
+					{
+						"in": "path",
+						"name": "category",
+						"required": true,
+						"schema": {
+							"$ref": "#/components/schemas/CourseCategory"
+						},
+						"style": "simple"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A fresh draw of questions, with their correct answers.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DailyQuizResponse"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No such resource, or one the caller may not see (`not_found`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				]
+			}
+		},
+		"/v1/users/me/daily-quiz-attempts": {
+			"post": {
+				"tags": [
+					"Progress"
+				],
+				"summary": "Record daily quiz attempts",
+				"description": "Records a batch of attempts, made online or queued offline. An attempt whose `id` is already recorded is not recorded again, so a batch can be resent safely. Every attempt counts for the streak; the first pass of a category on a `localDate` earns 10 XP.",
+				"operationId": "createDailyQuizAttempts",
+				"requestBody": {
+					"description": "Attempts at daily quizzes, queued while offline, sent in one batch.",
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateDailyQuizAttemptsRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "no content"
+					},
+					"400": {
+						"description": "The body is not JSON (`malformed_request`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "No valid session cookie (`not_authenticated`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "The caller's email is not verified (`email_not_verified`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "The body is not `application/json` (`unsupported_media_type`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "The body does not match the schema or breaks a rule (`validation_failed`).",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					},
+					"default": {
+						"description": "Any other failure, `internal_error` among them.",
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/Problem"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"sessionCookie": []
+					}
+				]
+			}
+		},
 		"/v1/users/me/gamification": {
 			"get": {
 				"tags": [
@@ -4305,6 +4474,15 @@
 				},
 				"required": [
 					"badge"
+				]
+			},
+			"CourseCategory": {
+				"description": "What the catalogue groups courses by: the variant of an `arabic` course,\nor `islam`.",
+				"type": "string",
+				"enum": [
+					"literary",
+					"darija",
+					"islam"
 				]
 			},
 			"CourseDetailResponse": {
@@ -4593,6 +4771,23 @@
 					"description"
 				]
 			},
+			"CreateDailyQuizAttemptsRequest": {
+				"description": "Attempts at daily quizzes, queued while offline, sent in one batch.",
+				"type": "object",
+				"properties": {
+					"attempts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/DailyQuizAttemptRequest"
+						},
+						"maxItems": 100,
+						"minItems": 1
+					}
+				},
+				"required": [
+					"attempts"
+				]
+			},
 			"CreateElementRequest": {
 				"description": "A new element goes after the lesson's last one, without audio.",
 				"type": "object",
@@ -4865,6 +5060,105 @@
 					"password"
 				]
 			},
+			"DailyQuizAttemptRequest": {
+				"description": "A finished attempt, scored by the client: the server trusts the score.",
+				"type": "object",
+				"properties": {
+					"category": {
+						"$ref": "#/components/schemas/CourseCategory"
+					},
+					"completedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"id": {
+						"description": "Generated by the client, so that sending the same attempt again\nrecords it once.",
+						"type": "string",
+						"format": "uuid"
+					},
+					"localDate": {
+						"description": "The day on the device when the attempt was completed: the streak and\nthe daily XP count these days.",
+						"type": "string",
+						"format": "date"
+					},
+					"questionCount": {
+						"type": "integer",
+						"format": "uint32",
+						"maximum": 1000,
+						"minimum": 1
+					},
+					"score": {
+						"description": "Correct answers. The attempt passes at 80 % of `questionCount`.",
+						"type": "integer",
+						"format": "uint32",
+						"minimum": 0
+					}
+				},
+				"example": {
+					"category": "darija",
+					"completedAt": "2026-12-06T18:42:05Z",
+					"id": "019aa0c2-3b1d-7f00-8e2a-5d6c4b3a2f10",
+					"localDate": "2026-12-06",
+					"questionCount": 35,
+					"score": 30
+				},
+				"required": [
+					"id",
+					"category",
+					"score",
+					"questionCount",
+					"completedAt",
+					"localDate"
+				]
+			},
+			"DailyQuizPath": {
+				"type": "object",
+				"properties": {
+					"category": {
+						"$ref": "#/components/schemas/CourseCategory"
+					}
+				},
+				"required": [
+					"category"
+				]
+			},
+			"DailyQuizResponse": {
+				"description": "A fresh draw of questions, with their correct answers.",
+				"type": "object",
+				"properties": {
+					"category": {
+						"$ref": "#/components/schemas/CourseCategory"
+					},
+					"questions": {
+						"description": "At most 35, none when the caller passed no section of the category.",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/QuestionResponse"
+						}
+					}
+				},
+				"required": [
+					"category",
+					"questions"
+				]
+			},
+			"DailyQuizRewardResponse": {
+				"type": "object",
+				"properties": {
+					"category": {
+						"$ref": "#/components/schemas/CourseCategory"
+					},
+					"lastRewardedDate": {
+						"description": "The latest device day the category's daily quiz earned its XP.",
+						"type": "string",
+						"format": "date"
+					}
+				},
+				"required": [
+					"category",
+					"lastRewardedDate"
+				]
+			},
 			"ElementPath": {
 				"type": "object",
 				"properties": {
@@ -5076,11 +5370,18 @@
 							"$ref": "#/components/schemas/BadgeResponse"
 						}
 					},
+					"dailyQuizzes": {
+						"description": "The categories whose daily quiz has earned XP.",
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/DailyQuizRewardResponse"
+						}
+					},
 					"streak": {
 						"$ref": "#/components/schemas/StreakResponse"
 					},
 					"xp": {
-						"description": "50 for the first pass of a section, 10 for each later pass of it.",
+						"description": "50 for the first pass of a section, 10 for each later pass of it, and 10\na day for passing the daily quiz of a category.",
 						"type": "integer",
 						"format": "uint64",
 						"minimum": 0
@@ -5089,7 +5390,8 @@
 				"required": [
 					"xp",
 					"streak",
-					"badges"
+					"badges",
+					"dailyQuizzes"
 				]
 			},
 			"LessonOutlineResponse": {
@@ -5817,7 +6119,7 @@
 				}
 			},
 			"StreakResponse": {
-				"description": "The latest run of consecutive device days with at least one finished\nquiz attempt. The client shows 0 when `lastDate` is before its yesterday.",
+				"description": "The latest run of consecutive device days with at least one finished\nattempt at a quiz, daily ones included. The client shows 0 when `lastDate` is before its yesterday.",
 				"type": "object",
 				"properties": {
 					"days": {
@@ -6313,7 +6615,7 @@
 		},
 		{
 			"name": "Progress",
-			"description": "Enrollments, quiz attempts, passed and unlocked sections."
+			"description": "Enrollments, quiz attempts, daily quizzes, passed and unlocked sections."
 		},
 		{
 			"name": "Gamification",

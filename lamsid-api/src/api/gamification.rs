@@ -6,7 +6,9 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::{AppState, TAG_GAMIFICATION, error::AppError, extract::Session};
+use super::{
+    AppState, TAG_GAMIFICATION, daily_quizzes::CourseCategory, error::AppError, extract::Session,
+};
 
 /// The fixed list of badges.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema, sqlx::Type)]
@@ -23,15 +25,26 @@ pub enum Badge {
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GamificationResponse {
-    /// 50 for the first pass of a section, 10 for each later pass of it.
+    /// 50 for the first pass of a section, 10 for each later pass of it, and 10
+    /// a day for passing the daily quiz of a category.
     pub xp: u64,
     pub streak: StreakResponse,
     /// Every badge, awarded or not, in a fixed order.
     pub badges: Vec<BadgeResponse>,
+    /// The categories whose daily quiz has earned XP.
+    pub daily_quizzes: Vec<DailyQuizRewardResponse>,
+}
+
+#[derive(Debug, Serialize, JsonSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyQuizRewardResponse {
+    pub category: CourseCategory,
+    /// The latest device day the category's daily quiz earned its XP.
+    pub last_rewarded_date: NaiveDate,
 }
 
 /// The latest run of consecutive device days with at least one finished
-/// quiz attempt. The client shows 0 when `lastDate` is before its yesterday.
+/// attempt at a quiz, daily ones included. The client shows 0 when `lastDate` is before its yesterday.
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StreakResponse {
@@ -72,7 +85,11 @@ async fn get_gamification(
 ) -> Result<Json<GamificationResponse>, AppError> {
     let mut tx = state.pool.begin().await?;
     let xp: i64 = sqlx::query_scalar(
-        "SELECT coalesce(sum(xp_awarded), 0)::bigint FROM quiz_attempts WHERE user_id = $1",
+        "SELECT coalesce(sum(xp_awarded), 0)::bigint FROM ( \
+             SELECT xp_awarded FROM quiz_attempts WHERE user_id = $1 \
+             UNION ALL \
+             SELECT xp_awarded FROM daily_quiz_attempts WHERE user_id = $1 \
+         ) AS attempts",
     )
     .bind(session.user_id)
     .fetch_one(&mut *tx)
@@ -83,6 +100,13 @@ async fn get_gamification(
             .bind(session.user_id)
             .fetch_all(&mut *tx)
             .await?;
+    let daily_quizzes: Vec<DailyQuizRewardResponse> = sqlx::query_as(
+        "SELECT category, max(local_date) AS last_rewarded_date FROM daily_quiz_attempts \
+         WHERE user_id = $1 AND xp_awarded > 0 GROUP BY category ORDER BY category",
+    )
+    .bind(session.user_id)
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let (streak_days, last_date) = latest_run(&days);
     Ok(Json(GamificationResponse {
@@ -101,13 +125,16 @@ async fn get_gamification(
                     .map(|(_, at)| *at),
             })
             .collect(),
+        daily_quizzes,
     }))
 }
 
 /// The device days with at least one finished attempt, most recent first.
 async fn attempt_days(conn: &mut PgConnection, user_id: Uuid) -> Result<Vec<NaiveDate>, AppError> {
     Ok(sqlx::query_scalar(
-        "SELECT DISTINCT local_date FROM quiz_attempts WHERE user_id = $1 \
+        "SELECT local_date FROM quiz_attempts WHERE user_id = $1 \
+         UNION \
+         SELECT local_date FROM daily_quiz_attempts WHERE user_id = $1 \
          ORDER BY local_date DESC",
     )
     .bind(user_id)

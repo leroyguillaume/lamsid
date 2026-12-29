@@ -208,6 +208,7 @@ erDiagram
     users ||--o{ quiz_attempts : "makes"
     enrollments |o--o{ quiz_attempts : "records"
     sections |o--o{ quiz_attempts : "is attempted in"
+    users ||--o{ daily_quiz_attempts : "makes"
 ```
 
 - **A course** is `arabic`, with a `variant` (`literary` or `darija`), or `islam`, without one.
@@ -231,7 +232,8 @@ erDiagram
   the learner types in any order, each with the other wordings it takes. The client forgives case,
   accents, articles and small typos, and counts the question only when no answer is missing.
 - **An enrollment** ties a user to a course; **a quiz attempt** belongs to its user, and to
-  their enrollment in the course for as long as the course exists.
+  their enrollment in the course for as long as the course exists. **A daily quiz attempt** belongs
+  to its user and names a category, not a course: its questions come from several.
 - **`courses.content_version`** is the version of the offline package: triggers bump it on any
   change to the course's content, so a client holding a package with another version knows an
   update exists.
@@ -255,7 +257,7 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
   is verified;
 - an enrollment's `completed_at`, once set, never changes;
 - an attempt's `passed` is computed from its score, and the 50 XP of a first pass can be awarded
-  once per user and section;
+  once per user and section, the 10 XP of a daily quiz once per user, category and `local_date`;
 - an attempt outlives its section and its course: their deletion clears its `section_id` and its
   `course_id`, and keeps the attempt and its XP.
 
@@ -273,11 +275,17 @@ The migrations ([lamsid-api/migrations/](lamsid-api/migrations/)) encode the rul
 - **Completion.** A course is completed when all its sections are passed; `completed_at` is set
   then, to the moment the last of them was first passed, and kept, even if sections are added
   afterwards.
-- **XP.** The first pass of a section earns 50 XP, every later pass of it 10. The XP is stored on
+- **Daily quiz.** Each category of the catalogue (literary Arabic, darija, Islam) has one, open once
+  the learner has passed a section in it. It asks up to 35 questions drawn at random from the quizzes
+  of every section passed in the category, and each launch draws anew. The API draws, so that the
+  client does not fetch every course; offline, the client draws from the downloaded ones. It passes
+  no section and completes no course.
+- **XP.** The first pass of a section earns 50 XP, every later pass of it 10, and the first pass of
+  a category's daily quiz on a given day 10. The XP is stored on
   the attempt that earned it, so it survives the deletion of the section or of the whole course,
   whose attempts only lose their `section_id` and `course_id`.
 - **Streak.** The number of consecutive days, as the device's calendar counts them
-  (`local_date`), with at least one finished attempt. The server reports the latest run and its
+  (`local_date`), with at least one finished attempt, at a section's quiz or a daily one. The server reports the latest run and its
   last day; whether it is still alive depends on the client's today.
 - **Badges.** A fixed list in the code, awarded once and kept: first section passed, first
   course completed, ten sections passed, a 7-day streak, a 30-day streak. Each batch of attempts

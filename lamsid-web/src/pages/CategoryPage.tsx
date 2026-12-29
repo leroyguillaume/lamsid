@@ -6,6 +6,8 @@ import { ProgressBar } from "@/components/ProgressBar";
 import { ErrorState, Loading } from "@/components/Status";
 import { type CatalogueCourse, useCatalogue } from "@/data/hooks";
 import { type Category, isCategory } from "@/learning/category";
+import { localDate } from "@/learning/dates";
+import { DAILY_PASS_XP, isDailyQuizDone } from "@/learning/progress";
 import { useOffline } from "@/offline/OfflineProvider";
 import { isOutdated } from "@/offline/packages";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -78,6 +80,38 @@ function CourseCard({ item, category, passed }: CourseCardProps) {
 	);
 }
 
+function DailyQuizCard({
+	category,
+	done,
+}: {
+	category: Category;
+	done: boolean;
+}) {
+	const { t } = useTranslation();
+	return (
+		<Link to={`/categories/${category}/daily-quiz`} className="course-card">
+			<div className="course-card__tile">
+				<Icon name="flag" size={28} />
+			</div>
+			<div className="course-card__body">
+				<div className="course-card__title">{t("catalogue.dailyQuiz")}</div>
+				<div className="course-card__status">
+					{done ? (
+						<span className="chip chip--category">
+							<Icon name="check" size={15} />
+							{t("catalogue.done")}
+						</span>
+					) : (
+						<span className="muted">
+							{t("catalogue.dailyQuizXp", { xp: DAILY_PASS_XP })}
+						</span>
+					)}
+				</div>
+			</div>
+		</Link>
+	);
+}
+
 function CategoryCourses({ category }: { category: Category }) {
 	const { t } = useTranslation();
 	const catalogue = useCatalogue();
@@ -89,8 +123,11 @@ function CategoryCourses({ category }: { category: Category }) {
 		return <ErrorState error={catalogue.error} onRetry={catalogue.reload} />;
 	}
 
-	const { passed } = catalogue.data;
+	const { learner, passed } = catalogue.data;
 	const courses = catalogue.data.courses.filter((c) => c.category === category);
+	const hasPassedSection = courses.some((c) =>
+		c.enrollment?.sections.some((s) => passed.has(s.sectionId)),
+	);
 	const groups = [
 		{
 			key: "inProgress",
@@ -104,6 +141,12 @@ function CategoryCourses({ category }: { category: Category }) {
 		<main className="page">
 			{courses.length === 0 ? (
 				<p className="empty">{t("catalogue.empty")}</p>
+			) : null}
+			{hasPassedSection ? (
+				<DailyQuizCard
+					category={category}
+					done={isDailyQuizDone(learner, category, localDate(new Date()))}
+				/>
 			) : null}
 			{groups.map((group) =>
 				group.courses.length > 0 ? (

@@ -1,5 +1,11 @@
 import { ApiError, api, call } from "@/api/client";
-import type { PendingAttempt } from "@/learning/progress";
+import {
+	isDailyAttempt,
+	isSectionAttempt,
+	type PendingAttempt,
+	type PendingDailyAttempt,
+	type PendingSectionAttempt,
+} from "@/learning/progress";
 import { logger } from "@/lib/logger";
 import { db } from "@/offline/db";
 
@@ -8,10 +14,7 @@ export const BATCH_SIZE = 100;
 
 export async function enqueueAttempt(pending: PendingAttempt): Promise<void> {
 	await (await db()).put("attempts", pending);
-	logger.debug("attempts.queued", {
-		id: pending.attempt.id,
-		sectionId: pending.attempt.sectionId,
-	});
+	logger.debug("attempts.queued", { ...pending.attempt });
 }
 
 export async function pendingAttempts(): Promise<PendingAttempt[]> {
@@ -27,25 +30,48 @@ async function forget(ids: readonly string[]): Promise<void> {
 	await Promise.all([...ids.map((id) => tx.store.delete(id)), tx.done]);
 }
 
-async function sendBatches(): Promise<number> {
+/** Sends a batch; resolves to the ids the API is done with. */
+type SendBatch<T> = (batch: T[]) => Promise<string[]>;
+
+async function sendSectionAttempts(
+	batch: PendingSectionAttempt[],
+): Promise<string[]> {
+	const { results } = await call(
+		api.POST("/v1/users/me/quiz-attempts", {
+			body: { attempts: batch.map(({ attempt }) => attempt) },
+		}),
+	);
+	// Recorded or about a deleted section: either way, done with it.
+	return results.map((result) => result.id);
+}
+
+async function sendDailyAttempts(
+	batch: PendingDailyAttempt[],
+): Promise<string[]> {
+	const attempts = batch.map(({ attempt }) => attempt);
+	await call(
+		api.POST("/v1/users/me/daily-quiz-attempts", { body: { attempts } }),
+	);
+	return attempts.map((attempt) => attempt.id);
+}
+
+async function sendBatches<T extends PendingAttempt>(
+	kind: (pending: PendingAttempt) => pending is T,
+	send: SendBatch<T>,
+): Promise<number> {
 	let sent = 0;
 	for (;;) {
-		const batch = (await pendingAttempts()).slice(0, BATCH_SIZE);
+		const batch = (await pendingAttempts()).filter(kind).slice(0, BATCH_SIZE);
 		if (batch.length === 0) {
 			return sent;
 		}
 		try {
-			const { results } = await call(
-				api.POST("/v1/users/me/quiz-attempts", {
-					body: { attempts: batch.map(({ attempt }) => attempt) },
-				}),
-			);
-			// Recorded or about a deleted section: either way, done with it.
-			await forget(results.map((result) => result.id));
-			if (results.length === 0) {
+			const done = await send(batch);
+			await forget(done);
+			if (done.length === 0) {
 				return sent;
 			}
-			sent += results.length;
+			sent += done.length;
 		} catch (error) {
 			if (
 				error instanceof ApiError &&
@@ -66,6 +92,11 @@ async function sendBatches(): Promise<number> {
 	}
 }
 
+async function sendAll(): Promise<number> {
+	const sections = await sendBatches(isSectionAttempt, sendSectionAttempts);
+	return sections + (await sendBatches(isDailyAttempt, sendDailyAttempts));
+}
+
 let inFlight: Promise<number> | undefined;
 
 /**
@@ -74,7 +105,7 @@ let inFlight: Promise<number> | undefined;
  * for the next call. Concurrent calls share one run.
  */
 export function flushAttempts(): Promise<number> {
-	inFlight ??= sendBatches().finally(() => {
+	inFlight ??= sendAll().finally(() => {
 		inFlight = undefined;
 	});
 	return inFlight;

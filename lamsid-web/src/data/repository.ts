@@ -5,9 +5,12 @@ import type {
 	Enrollment,
 	Gamification,
 	Lesson,
+	Question,
 	Section,
 } from "@/api/types";
-import type { LearnerState } from "@/learning/progress";
+import { type Category, courseCategory } from "@/learning/category";
+import { type LearnerState, passedSections } from "@/learning/progress";
+import { drawDailyQuiz } from "@/learning/shuffle";
 import { pendingAttempts } from "@/offline/attempts";
 import { cacheKeys, readCache, writeCache } from "@/offline/cache";
 import type { StoredPackage } from "@/offline/db";
@@ -15,6 +18,7 @@ import {
 	findLesson,
 	findSection,
 	getPackage,
+	listPackages,
 	packageToCourse,
 } from "@/offline/packages";
 
@@ -226,5 +230,37 @@ export function loadSection(sectionId: string): Promise<Section> {
 				}),
 			),
 		() => findSection(sectionId),
+	);
+}
+
+/** A daily quiz from the downloaded courses, `undefined` when they hold no passed section. */
+async function drawFromPackages(
+	category: Category,
+): Promise<Question[] | undefined> {
+	const [packages, { enrollments, pending }] = await Promise.all([
+		listPackages(),
+		loadCachedLearnerState(),
+	]);
+	const passed = passedSections(enrollments, pending);
+	const questions = packages
+		.filter((stored) => courseCategory(stored.package.course) === category)
+		.flatMap((stored) => stored.package.sections)
+		.filter((section) => passed.has(section.id))
+		.flatMap((section) => section.questions);
+	return questions.length > 0 ? drawDailyQuiz(questions) : undefined;
+}
+
+/** A fresh draw of questions from the sections passed in the category. */
+export function loadDailyQuiz(category: Category): Promise<Question[]> {
+	return networkThenPackage(
+		async () => {
+			const quiz = await call(
+				api.GET("/v1/users/me/daily-quizzes/{category}", {
+					params: { path: { category } },
+				}),
+			);
+			return quiz.questions;
+		},
+		() => drawFromPackages(category),
 	);
 }

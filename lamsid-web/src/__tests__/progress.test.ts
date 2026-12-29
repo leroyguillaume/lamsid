@@ -4,10 +4,12 @@ import {
 	attemptOutcome,
 	courseProgress,
 	currentStreak,
+	isDailyQuizDone,
 	type LearnerState,
 	localGamification,
 	mergeStreak,
 	type PendingAttempt,
+	type PendingDailyAttempt,
 } from "@/learning/progress";
 import { alphabetCourse } from "@/test/fixtures";
 
@@ -47,6 +49,29 @@ function attempt(
 	};
 }
 
+function dailyAttempt(score: number, day = "2026-12-10"): PendingDailyAttempt {
+	return {
+		attempt: {
+			id: crypto.randomUUID(),
+			category: "literary",
+			score,
+			questionCount: 5,
+			completedAt: `${day}T12:00:00Z`,
+			localDate: day,
+		},
+	};
+}
+
+/** The server's account of a learner rewarded for the daily quiz on `day`. */
+function rewardedOn(day: string): Gamification {
+	return {
+		xp: 10,
+		streak: { days: 1, lastDate: day },
+		badges: noBadges,
+		dailyQuizzes: [{ category: "literary", lastRewardedDate: day }],
+	};
+}
+
 const noBadges: Gamification["badges"] = [
 	{ badge: "first_section_passed", awardedAt: null },
 	{ badge: "first_course_completed", awardedAt: null },
@@ -61,6 +86,7 @@ function state(overrides: Partial<LearnerState> = {}): LearnerState {
 			xp: 0,
 			streak: { days: 0, lastDate: null },
 			badges: noBadges,
+			dailyQuizzes: [],
 		},
 		enrollments: [enrollment()],
 		pending: [],
@@ -149,6 +175,7 @@ describe("local gamification", () => {
 					xp: 50,
 					streak: { days: 1, lastDate: "2026-12-02" },
 					badges: noBadges,
+					dailyQuizzes: [],
 				},
 				enrollments: [enrollment([s1])],
 				pending: [attempt(s1, 5)],
@@ -204,5 +231,52 @@ describe("attempt outcome", () => {
 			sectionIds,
 		);
 		expect(outcome).toMatchObject({ xpGained: 10, xpTotal: 60, newBadges: [] });
+	});
+});
+
+describe("daily quizzes", () => {
+	it("earn 10 XP for the first pass of each day", () => {
+		const local = localGamification(
+			state({
+				pending: [
+					dailyAttempt(3),
+					dailyAttempt(4),
+					dailyAttempt(5),
+					dailyAttempt(5, "2026-12-11"),
+				],
+			}),
+		);
+
+		expect(local.xp).toBe(20);
+		expect(local.streak).toEqual({ days: 2, lastDate: "2026-12-11" });
+	});
+
+	it("earn nothing more on a day the server already rewarded", () => {
+		const local = localGamification(
+			state({
+				gamification: rewardedOn("2026-12-10"),
+				pending: [dailyAttempt(5)],
+			}),
+		);
+
+		expect(local.xp).toBe(10);
+	});
+
+	it("are done for the day only, by the server's account or a pending pass", () => {
+		const recorded = state({ gamification: rewardedOn("2026-12-10") });
+		const pending = state({ pending: [dailyAttempt(4)] });
+		const failed = state({ pending: [dailyAttempt(3)] });
+
+		const done = [recorded, pending, failed].map((learner) =>
+			["2026-12-10", "2026-12-11"].map((day) =>
+				isDailyQuizDone(learner, "literary", day),
+			),
+		);
+
+		expect(done).toEqual([
+			[true, false],
+			[true, false],
+			[false, false],
+		]);
 	});
 });

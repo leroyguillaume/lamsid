@@ -2,7 +2,6 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Icon } from "@/components/Icon";
-import type { CourseProgressView } from "@/data/hooks";
 import { localDate } from "@/learning/dates";
 import { type AttemptOutcome, currentStreak } from "@/learning/progress";
 import { isPassing, percent } from "@/learning/score";
@@ -17,31 +16,19 @@ export interface QuizResultData {
 
 interface QuizResultProps {
 	result: QuizResultData;
-	progress: CourseProgressView;
-	sectionId: string;
+	exit: { to: string; label: string };
+	/** Where to go after passing. */
+	nextUrl: string | undefined;
+	/** The sections of the quiz's course, in order. */
+	sectionIds: readonly string[];
 	onRetry: () => void;
-}
-
-/** Where to go after passing: the next section's first lesson, or its quiz. */
-function nextSectionUrl(
-	progress: CourseProgressView,
-	sectionId: string,
-): string | undefined {
-	const sections = progress.course.sections;
-	const next = sections[sections.findIndex((s) => s.id === sectionId) + 1];
-	if (!next) {
-		return undefined;
-	}
-	const firstLesson = next.lessons[0];
-	return firstLesson
-		? `/lessons/${firstLesson.id}`
-		: `/sections/${next.id}/quiz`;
 }
 
 export function QuizResult({
 	result,
-	progress,
-	sectionId,
+	exit,
+	nextUrl,
+	sectionIds,
 	onRetry,
 }: QuizResultProps) {
 	const { t } = useTranslation();
@@ -49,11 +36,6 @@ export function QuizResult({
 	const passed = isPassing(score, questionCount);
 	const ratio = percent(score, questionCount);
 	const streak = currentStreak(outcome.streak, localDate(new Date()));
-	const courseUrl = `/courses/${progress.course.id}`;
-	const next = passed ? nextSectionUrl(progress, sectionId) : undefined;
-	const sectionNumbers = new Map(
-		progress.course.sections.map((s, i) => [s.id, i + 1]),
-	);
 
 	return (
 		<main className="result">
@@ -108,7 +90,7 @@ export function QuizResult({
 			{outcome.unlockedSectionIds.map((id) => (
 				<p key={id} className="result__unlocked">
 					<Icon name="unlock" />
-					{t("result.sectionUnlocked", { number: sectionNumbers.get(id) })}
+					{t("result.sectionUnlocked", { number: sectionIds.indexOf(id) + 1 })}
 				</p>
 			))}
 			<div className="result__actions">
@@ -118,8 +100,8 @@ export function QuizResult({
 						{t("result.pending")}
 					</p>
 				)}
-				{next ? (
-					<Link to={next} className="button button--primary button--block">
+				{passed && nextUrl ? (
+					<Link to={nextUrl} className="button button--primary button--block">
 						{t("result.nextSection")}
 					</Link>
 				) : null}
@@ -132,8 +114,8 @@ export function QuizResult({
 						{t("result.retry")}
 					</button>
 				)}
-				<Link to={courseUrl} className="button button--ghost button--block">
-					{t("result.backToCourse")}
+				<Link to={exit.to} className="button button--ghost button--block">
+					{exit.label}
 				</Link>
 			</div>
 		</main>

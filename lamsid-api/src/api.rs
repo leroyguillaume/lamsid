@@ -4,6 +4,7 @@
 pub mod auth;
 pub mod content;
 pub mod courses;
+pub mod daily_quizzes;
 pub mod elements;
 pub mod email_verification;
 pub mod error;
@@ -118,7 +119,7 @@ const TAGS: [(&str, &str); 7] = [
     ),
     (
         TAG_PROGRESS,
-        "Enrollments, quiz attempts, passed and unlocked sections.",
+        "Enrollments, quiz attempts, daily quizzes, passed and unlocked sections.",
     ),
     (TAG_GAMIFICATION, "XP, streak and badges."),
 ];
@@ -157,6 +158,7 @@ pub fn app(state: AppState) -> Router {
         .merge(questions::routes())
         .merge(package::routes())
         .merge(progress::routes())
+        .merge(daily_quizzes::routes())
         .merge(gamification::routes())
         .finish_api_with(&mut api, document)
         .route("/openapi.json", get(openapi))

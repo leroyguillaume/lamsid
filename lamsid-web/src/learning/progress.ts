@@ -1,19 +1,41 @@
 import type {
 	Badge,
 	BadgeAward,
+	DailyQuizAttempt,
 	Enrollment,
 	Gamification,
 	QuizAttempt,
 	Streak,
 } from "@/api/types";
+import type { Category } from "@/learning/category";
 import { daysBetween } from "@/learning/dates";
 import { isPassing } from "@/learning/score";
 import { type SectionState, sectionStates } from "@/learning/unlock";
 
-/** A finished attempt not yet recorded by the server. */
-export interface PendingAttempt {
+/** A finished attempt at a section's quiz not yet recorded by the server. */
+export interface PendingSectionAttempt {
 	attempt: QuizAttempt;
 	courseId: string;
+}
+
+/** A finished attempt at a daily quiz not yet recorded by the server. */
+export interface PendingDailyAttempt {
+	attempt: DailyQuizAttempt;
+	courseId?: never;
+}
+
+export type PendingAttempt = PendingSectionAttempt | PendingDailyAttempt;
+
+export function isSectionAttempt(
+	pending: PendingAttempt,
+): pending is PendingSectionAttempt {
+	return pending.courseId !== undefined;
+}
+
+export function isDailyAttempt(
+	pending: PendingAttempt,
+): pending is PendingDailyAttempt {
+	return pending.courseId === undefined;
 }
 
 /** What the device knows of the learner: the server's last word, and what it has not heard yet. */
@@ -25,6 +47,7 @@ export interface LearnerState {
 
 export const FIRST_PASS_XP = 50;
 export const LATER_PASS_XP = 10;
+export const DAILY_PASS_XP = 10;
 
 export const BADGES: readonly Badge[] = [
 	"first_section_passed",
@@ -34,7 +57,7 @@ export const BADGES: readonly Badge[] = [
 	"thirty_day_streak",
 ];
 
-function passes(attempt: QuizAttempt): boolean {
+function passes(attempt: PendingAttempt["attempt"]): boolean {
 	return isPassing(attempt.score, attempt.questionCount);
 }
 
@@ -62,7 +85,7 @@ export function passedSections(
 	pending: readonly PendingAttempt[],
 ): Set<string> {
 	const passed = serverPassed(enrollments);
-	for (const { attempt } of pending) {
+	for (const { attempt } of pending.filter(isSectionAttempt)) {
 		if (passes(attempt)) {
 			passed.add(attempt.sectionId);
 		}
@@ -131,6 +154,36 @@ export function currentStreak(streak: Streak, today: string): number {
 	return daysBetween(streak.lastDate, today) <= 1 ? streak.days : 0;
 }
 
+function rewardKey(category: Category, localDate: string): string {
+	return `${category}:${localDate}`;
+}
+
+/** The latest day each category's daily quiz earned its XP, by the server's account. */
+function serverRewards(server: Gamification | undefined): Set<string> {
+	// An answer cached before the API had daily quizzes lacks the field.
+	const rewards = server?.dailyQuizzes ?? [];
+	return new Set(rewards.map((r) => rewardKey(r.category, r.lastRewardedDate)));
+}
+
+/** Whether the category's daily quiz has earned its XP today, pending attempts included. */
+export function isDailyQuizDone(
+	state: LearnerState,
+	category: Category,
+	today: string,
+): boolean {
+	return (
+		serverRewards(state.gamification).has(rewardKey(category, today)) ||
+		state.pending
+			.filter(isDailyAttempt)
+			.some(
+				({ attempt }) =>
+					attempt.category === category &&
+					attempt.localDate === today &&
+					passes(attempt),
+			)
+	);
+}
+
 export interface LocalGamification {
 	xp: number;
 	streak: Streak;
@@ -143,9 +196,17 @@ export function localGamification(state: LearnerState): LocalGamification {
 	const server = state.gamification;
 	const pending = byCompletion(state.pending);
 	const passed = serverPassed(state.enrollments);
+	const rewarded = serverRewards(server);
 
 	let xp = server?.xp ?? 0;
-	for (const { attempt } of pending) {
+	for (const { attempt } of pending.filter(isDailyAttempt)) {
+		const key = rewardKey(attempt.category, attempt.localDate);
+		if (passes(attempt) && !rewarded.has(key)) {
+			xp += DAILY_PASS_XP;
+			rewarded.add(key);
+		}
+	}
+	for (const { attempt } of pending.filter(isSectionAttempt)) {
 		if (!passes(attempt)) {
 			continue;
 		}
