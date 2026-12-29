@@ -11,6 +11,11 @@ function pane() {
 	return within(screen.getByRole("main"));
 }
 
+function titled(pkg: CoursePackage, title: string): CoursePackage {
+	pkg.course.title = title;
+	return pkg;
+}
+
 function asDraft(pkg: CoursePackage): CoursePackage {
 	pkg.course.status = "draft";
 	return pkg;
@@ -32,41 +37,76 @@ describe("admin space", () => {
 		).not.toBeInTheDocument();
 	});
 
-	it("lists every course, drafts included, and filters them by status", async () => {
+	it("lists every course, drafts included, under its category", async () => {
+		const fake = fakeApi();
+		signedIn(fake, "admin");
+		publish(fake, fatihaCourse(), asDraft(darijaCourse()), alphabetCourse());
+
+		renderApp("/admin");
+
+		const literary = await screen.findByRole("region", {
+			name: fr.course.kind.literary,
+		});
+		const darija = screen.getByRole("region", { name: fr.course.kind.darija });
+		const islam = screen.getByRole("region", { name: fr.course.kind.islam });
+		expect(within(literary).getAllByRole("listitem")).toHaveLength(1);
+		expect(within(literary).getByText("Alphabet arabe")).toBeInTheDocument();
+		expect(within(darija).getAllByRole("listitem")).toHaveLength(1);
+		expect(within(darija).getByText(fr.admin.status.draft)).toBeInTheDocument();
+		expect(within(islam).getAllByRole("listitem")).toHaveLength(1);
+		expect(within(islam).getByText("Al-Fâtiha")).toBeInTheDocument();
+	});
+
+	it("filters the courses by status, leaving out the empty categories", async () => {
 		const fake = fakeApi();
 		signedIn(fake, "admin");
 		publish(fake, alphabetCourse(), asDraft(darijaCourse()));
 		const { user } = renderApp("/admin");
 
-		const list = await screen.findByRole("list");
-		expect(within(list).getByText("Alphabet arabe")).toBeInTheDocument();
-		expect(within(list).getByText("Darija au quotidien")).toBeInTheDocument();
-		expect(within(list).getByText(fr.admin.status.draft)).toBeInTheDocument();
+		await user.click(await screen.findByLabelText(fr.admin.courses.drafts));
 
-		await user.click(screen.getByLabelText(fr.admin.courses.drafts));
-		await screen.findByText("Darija au quotidien");
+		expect(await screen.findByText("Darija au quotidien")).toBeInTheDocument();
 		expect(screen.queryByText("Alphabet arabe")).not.toBeInTheDocument();
-		expect(fake.requests).toContain("GET /v1/courses");
+		expect(
+			screen.queryByRole("region", { name: fr.course.kind.literary }),
+		).not.toBeInTheDocument();
 	});
 
-	it("moves a course", async () => {
+	it("moves a course past the one of its category, over those of the others", async () => {
 		const fake = fakeApi();
 		signedIn(fake, "admin");
-		publish(fake, alphabetCourse(), darijaCourse(), fatihaCourse());
-		const titles = fake.courses.map((c) => c.course.title);
+		publish(
+			fake,
+			titled(alphabetCourse(), "Les lettres"),
+			darijaCourse(),
+			fatihaCourse(),
+			titled(alphabetCourse(), "Les chiffres"),
+		);
 		const { user } = renderApp("/admin");
 
 		await user.click(
-			await screen.findByRole("button", { name: `Monter : ${titles[2]}` }),
+			await screen.findByRole("button", { name: "Monter : Les chiffres" }),
 		);
 
 		await waitFor(() =>
+			expect(fake.courses.map((c) => c.course.title)).toEqual([
+				"Les chiffres",
+				"Les lettres",
+				"Darija au quotidien",
+				"Al-Fâtiha",
+			]),
+		);
+		const literary = screen.getByRole("region", {
+			name: fr.course.kind.literary,
+		});
+		await waitFor(() =>
 			expect(
-				screen.getAllByRole("listitem").map((item) => item.textContent),
+				within(literary)
+					.getAllByRole("listitem")
+					.map((item) => item.textContent),
 			).toEqual([
-				expect.stringContaining(titles[0] ?? ""),
-				expect.stringContaining(titles[2] ?? ""),
-				expect.stringContaining(titles[1] ?? ""),
+				expect.stringContaining("Les chiffres"),
+				expect.stringContaining("Les lettres"),
 			]),
 		);
 	});
@@ -74,19 +114,23 @@ describe("admin space", () => {
 	it("moves a course past the next one shown when the list is filtered", async () => {
 		const fake = fakeApi();
 		signedIn(fake, "admin");
-		publish(fake, alphabetCourse(), asDraft(darijaCourse()), fatihaCourse());
-		const [first, draft, last] = fake.courses.map((c) => c.course.id);
+		publish(
+			fake,
+			titled(alphabetCourse(), "Les lettres"),
+			asDraft(titled(alphabetCourse(), "Les voyelles")),
+			titled(alphabetCourse(), "Les chiffres"),
+		);
 		const { user } = renderApp("/admin?status=published");
 
 		await user.click(
-			await screen.findByRole("button", { name: "Descendre : Alphabet arabe" }),
+			await screen.findByRole("button", { name: "Descendre : Les lettres" }),
 		);
 
 		await waitFor(() =>
-			expect(fake.courses.map((c) => c.course.id)).toEqual([
-				draft,
-				last,
-				first,
+			expect(fake.courses.map((c) => c.course.title)).toEqual([
+				"Les voyelles",
+				"Les chiffres",
+				"Les lettres",
 			]),
 		);
 	});
