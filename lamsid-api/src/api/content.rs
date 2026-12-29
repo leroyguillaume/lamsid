@@ -523,13 +523,48 @@ pub async fn load_section_questions(
     conn: &mut PgConnection,
     section_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, Vec<QuestionResponse>>, AppError> {
-    let questions: Vec<QuestionRow> = sqlx::query_as(
+    let rows: Vec<QuestionRow> = sqlx::query_as(
         "SELECT id, section_id, kind, source_element_id, prompt, source_form FROM questions \
          WHERE section_id = ANY($1) ORDER BY section_id, position",
     )
     .bind(section_ids)
     .fetch_all(&mut *conn)
     .await?;
+    let mut by_section: HashMap<Uuid, Vec<QuestionResponse>> = HashMap::new();
+    for question in with_content(conn, rows).await? {
+        by_section
+            .entry(question.section_id)
+            .or_default()
+            .push(question);
+    }
+    Ok(by_section)
+}
+
+/// The questions, in no particular order, with their source elements and
+/// choices.
+///
+/// # Errors
+///
+/// Fails when the database does.
+pub async fn load_questions(
+    conn: &mut PgConnection,
+    question_ids: &[Uuid],
+) -> Result<Vec<QuestionResponse>, AppError> {
+    let rows: Vec<QuestionRow> = sqlx::query_as(
+        "SELECT id, section_id, kind, source_element_id, prompt, source_form FROM questions \
+         WHERE id = ANY($1)",
+    )
+    .bind(question_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    with_content(conn, rows).await
+}
+
+/// The questions, in the order given, with their source elements and choices.
+async fn with_content(
+    conn: &mut PgConnection,
+    questions: Vec<QuestionRow>,
+) -> Result<Vec<QuestionResponse>, AppError> {
     let question_ids: Vec<Uuid> = questions.iter().map(|question| question.id).collect();
     let choices: Vec<ChoiceRow> = sqlx::query_as(
         "SELECT question_id, text, element_id, correct, accepted FROM choices \
@@ -570,26 +605,21 @@ pub async fn load_section_questions(
                 accepted: choice.accepted,
             });
     }
-    let mut by_section: HashMap<Uuid, Vec<QuestionResponse>> = HashMap::new();
-    for question in questions {
-        let source = question
-            .source_element_id
-            .and_then(|id| elements.get(&id))
-            .cloned();
-        by_section
-            .entry(question.section_id)
-            .or_default()
-            .push(QuestionResponse {
-                id: question.id,
-                section_id: question.section_id,
-                kind: question.kind,
-                source,
-                prompt: question.prompt,
-                source_form: question.source_form,
-                choices: choices_by_question.remove(&question.id).unwrap_or_default(),
-            });
-    }
-    Ok(by_section)
+    Ok(questions
+        .into_iter()
+        .map(|question| QuestionResponse {
+            id: question.id,
+            section_id: question.section_id,
+            kind: question.kind,
+            source: question
+                .source_element_id
+                .and_then(|id| elements.get(&id))
+                .cloned(),
+            prompt: question.prompt,
+            source_form: question.source_form,
+            choices: choices_by_question.remove(&question.id).unwrap_or_default(),
+        })
+        .collect())
 }
 
 /// One question, with its source element and choices.

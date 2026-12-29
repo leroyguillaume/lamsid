@@ -5,6 +5,7 @@ import { AuthPage } from "@/pages/AuthPage";
 import { CataloguePage } from "@/pages/CataloguePage";
 import { CategoryPage } from "@/pages/CategoryPage";
 import { CoursePage } from "@/pages/CoursePage";
+import { DailyQuizPage } from "@/pages/DailyQuizPage";
 import { DownloadsPage } from "@/pages/DownloadsPage";
 import { LessonPage } from "@/pages/LessonPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
@@ -43,6 +44,10 @@ export function App() {
 				<Route path="/courses/:courseId" element={<CoursePage />} />
 				<Route path="/lessons/:lessonId" element={<LessonPage />} />
 				<Route path="/sections/:sectionId/quiz" element={<QuizPage />} />
+				<Route
+					path="/categories/:category/daily-quiz"
+					element={<DailyQuizPage />}
+				/>
 				<Route path="/downloads" element={<DownloadsPage />} />
 			</Route>
 			<Route path="*" element={<NotFoundPage />} />

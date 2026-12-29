@@ -17,6 +17,17 @@ export function shuffle<T>(
 	return copy;
 }
 
+/** The most questions a daily quiz asks. */
+export const DAILY_QUIZ_SIZE = 35;
+
+/** The questions of a daily quiz, drawn at random. */
+export function drawDailyQuiz(
+	questions: readonly Question[],
+	random: Random = Math.random,
+): Question[] {
+	return shuffle(questions, random).slice(0, DAILY_QUIZ_SIZE);
+}
+
 /** The quiz of one attempt: its questions shuffled, and each one's choices. */
 export function prepareQuiz(
 	questions: readonly Question[],

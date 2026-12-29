@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { DailyQuiz } from "@/api/types";
 import { Api, attempt, newCredentials } from "./support/api";
 import { type SeededCourse, seedDarijaCourse } from "./support/course";
 import {
@@ -126,6 +127,44 @@ test("a section passed further on opens every section before it", async ({
 			page.getByRole("link", { name: section.lessonTitle }),
 		).toBeVisible();
 	}
+});
+
+test("a passed section opens the daily quiz of its category, which earns its XP once a day", async ({
+	page,
+}) => {
+	const [first] = course.sections;
+	if (!first) {
+		throw new Error("the seeded course has a section");
+	}
+	const account = newCredentials("daily");
+	await keepQuizOrder(page);
+	await signUp(page, account);
+	const learner = await Api.signIn(account);
+	await learner.sendAttempts([attempt(first.id, first.questions.length)]);
+	await learner.dispose();
+	const dailyQuiz = page.getByRole("link", { name: /^Quiz du jour/ });
+	const takeDailyQuiz = async () => {
+		const drawn = page.waitForResponse("**/daily-quizzes/darija");
+		await dailyQuiz.click();
+		const { questions } = (await (await drawn).json()) as DailyQuiz;
+		const scripted = questions.flatMap((question) =>
+			first.questions.filter(({ kind }) => kind === question.kind),
+		);
+		expect(scripted).toHaveLength(first.questions.length);
+		await answerQuiz(page, scripted, scripted.length);
+	};
+	await page.reload();
+	await openCategory(page, "Darija algérienne");
+
+	await takeDailyQuiz();
+	await expect(page.getByText("+10 XP")).toBeVisible();
+	await expect(page.getByText("60 XP au total")).toBeVisible();
+	await page.getByRole("link", { name: "Retour aux cours" }).click();
+	await expect(dailyQuiz).toContainText("Fait");
+
+	await takeDailyQuiz();
+	await expect(page.getByText("+0 XP")).toBeVisible();
+	await expect(page.getByText("60 XP au total")).toBeVisible();
 });
 
 test("each attempt deals the questions and their choices anew", async ({

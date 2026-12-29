@@ -421,3 +421,198 @@ async fn keeps_xp_badges_and_streak_earned_in_a_deleted_course(pool: PgPool) {
     assert_eq!(gamification["badges"][2]["badge"], "ten_sections_passed");
     assert!(!gamification["badges"][2]["awardedAt"].is_null());
 }
+
+/// A finished attempt at the `islam` daily quiz, of 5 questions.
+fn daily_attempt(score: u32, local_date: &str) -> Value {
+    json!({
+        "id": Uuid::now_v7(),
+        "category": "islam",
+        "score": score,
+        "questionCount": 5,
+        "completedAt": format!("{local_date}T18:00:00Z"),
+        "localDate": local_date,
+    })
+}
+
+async fn send_daily_attempts(user: &Client<'_>, attempts: &[Value]) {
+    user.post(
+        "/v1/users/me/daily-quiz-attempts",
+        json!({ "attempts": attempts }),
+    )
+    .await
+    .expect(StatusCode::NO_CONTENT);
+}
+
+async fn daily_questions(user: &Client<'_>, category: &str) -> Vec<Value> {
+    let reply = user
+        .get(&format!("/v1/users/me/daily-quizzes/{category}"))
+        .await;
+    reply.expect(StatusCode::OK);
+    reply.json()["questions"].as_array().unwrap().clone()
+}
+
+/// A published course of one section holding `questions` questions; returns
+/// the section.
+async fn course_with_quiz(admin: &Client<'_>, kind: &str, questions: usize) -> String {
+    let (course, section, lesson) = admin.course(kind).await;
+    let source = admin.phrase(&lesson, "سلام").await;
+    for _ in 0..questions {
+        admin.question(&section, &source).await;
+    }
+    admin.publish(&course).await;
+    section
+}
+
+#[sqlx::test]
+async fn draws_the_daily_quiz_from_the_passed_sections_of_the_category(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let user = app.user("amine@example.org").await;
+    let passed = course_with_quiz(&admin, "islam", 2).await;
+    let also_passed = course_with_quiz(&admin, "islam", 1).await;
+    let failed = course_with_quiz(&admin, "islam", 1).await;
+    let other_category = course_with_quiz(&admin, "arabic", 1).await;
+    send_attempts(
+        &user,
+        &[
+            attempt(&passed, 5, "2026-12-01"),
+            attempt(&also_passed, 4, "2026-12-01"),
+            attempt(&failed, 3, "2026-12-01"),
+            attempt(&other_category, 5, "2026-12-01"),
+        ],
+    )
+    .await;
+
+    let questions = daily_questions(&user, "islam").await;
+
+    let mut sections: Vec<&str> = questions
+        .iter()
+        .map(|question| question["sectionId"].as_str().unwrap())
+        .collect();
+    sections.sort_unstable();
+    let mut expected = [passed.as_str(), passed.as_str(), also_passed.as_str()];
+    expected.sort_unstable();
+    assert_eq!(sections, expected);
+    assert_eq!(questions[0]["choices"][0]["correct"], true);
+    assert_eq!(questions[0]["source"]["arabic"], "سلام");
+}
+
+#[sqlx::test]
+async fn asks_at_most_35_questions_in_a_daily_quiz(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let user = app.user("amine@example.org").await;
+    let section = course_with_quiz(&admin, "islam", 36).await;
+    send_attempts(&user, &[attempt(&section, 5, "2026-12-01")]).await;
+
+    let questions = daily_questions(&user, "islam").await;
+
+    assert_eq!(questions.len(), 35);
+}
+
+#[sqlx::test]
+async fn leaves_courses_back_to_draft_out_of_the_daily_quiz(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let user = app.user("amine@example.org").await;
+    let section = course_with_quiz(&admin, "islam", 1).await;
+    send_attempts(&user, &[attempt(&section, 5, "2026-12-01")]).await;
+    sqlx::query("UPDATE courses SET status = 'draft'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+
+    let questions = daily_questions(&user, "islam").await;
+
+    assert_eq!(questions, [] as [Value; 0]);
+}
+
+#[sqlx::test]
+async fn answers_not_found_for_the_daily_quiz_of_an_unknown_category(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let user = app.user("amine@example.org").await;
+
+    let reply = user.get("/v1/users/me/daily-quizzes/latin").await;
+
+    reply.expect(StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn earns_daily_quiz_xp_once_a_day_and_category(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let user = app.user("amine@example.org").await;
+    let mut other_category = daily_attempt(5, "2026-12-01");
+    other_category["category"] = json!("darija");
+
+    send_daily_attempts(
+        &user,
+        &[
+            daily_attempt(3, "2026-12-01"),
+            daily_attempt(4, "2026-12-01"),
+            daily_attempt(5, "2026-12-01"),
+            daily_attempt(5, "2026-12-02"),
+            other_category,
+        ],
+    )
+    .await;
+
+    let gamification = user.get("/v1/users/me/gamification").await.json();
+    assert_eq!(gamification["xp"], 30);
+    assert_eq!(
+        gamification["dailyQuizzes"],
+        json!([
+            { "category": "darija", "lastRewardedDate": "2026-12-01" },
+            { "category": "islam", "lastRewardedDate": "2026-12-02" },
+        ])
+    );
+}
+
+#[sqlx::test]
+async fn records_a_daily_attempt_sent_twice_once(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let user = app.user("amine@example.org").await;
+    let batch = [daily_attempt(5, "2026-12-01")];
+    send_daily_attempts(&user, &batch).await;
+
+    send_daily_attempts(&user, &batch).await;
+
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM daily_quiz_attempts")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[sqlx::test]
+async fn rejects_a_daily_score_above_the_question_count(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let user = app.user("amine@example.org").await;
+
+    let reply = user
+        .post(
+            "/v1/users/me/daily-quiz-attempts",
+            json!({ "attempts": [daily_attempt(6, "2026-12-01")] }),
+        )
+        .await;
+
+    reply.expect(StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test]
+async fn counts_daily_quizzes_failed_ones_included_in_the_streak(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let admin = app.admin("admin@example.org").await;
+    let user = app.user("amine@example.org").await;
+    let (_, sections) = published_course(&admin, 1).await;
+    send_attempts(&user, &[attempt(&sections[0], 1, "2026-12-01")]).await;
+    let week: Vec<Value> = (2..=7)
+        .map(|day| daily_attempt(0, &format!("2026-12-{day:02}")))
+        .collect();
+
+    send_daily_attempts(&user, &week).await;
+
+    let gamification = user.get("/v1/users/me/gamification").await.json();
+    assert_eq!(gamification["streak"]["days"], 7);
+    assert_eq!(gamification["badges"][3]["badge"], "seven_day_streak");
+    assert!(!gamification["badges"][3]["awardedAt"].is_null());
+}

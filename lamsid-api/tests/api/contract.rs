@@ -138,6 +138,8 @@ const OPERATIONS: &[(&str, &str, Option<&str>)] = &[
     ("get", "/v1/users/me/enrollments/{courseId}", Some("user")),
     ("put", "/v1/users/me/enrollments/{courseId}", Some("user")),
     ("post", "/v1/users/me/quiz-attempts", Some("user")),
+    ("get", "/v1/users/me/daily-quizzes/{category}", Some("user")),
+    ("post", "/v1/users/me/daily-quiz-attempts", Some("user")),
     ("get", "/v1/users/me/gamification", Some("user")),
 ];
 

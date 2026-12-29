@@ -4,6 +4,8 @@ import type {
 	Badge,
 	CourseDetail,
 	CoursePackage,
+	DailyQuiz,
+	DailyQuizAttempt,
 	Enrollment,
 	Gamification,
 	Lesson,
@@ -27,6 +29,7 @@ export interface FakeApi {
 	courses: CoursePackage[];
 	enrollments: Map<string, { enrolledAt: string; completedAt: string | null }>;
 	attempts: Map<string, QuizAttempt & { xp: number; recordedAt: string }>;
+	dailyAttempts: Map<string, DailyQuizAttempt & { xp: number }>;
 	awarded: Map<Badge, string>;
 	/** The OpenID Connect provider the server is configured with, if any. */
 	oidcProvider: string | undefined;
@@ -53,6 +56,7 @@ export function createFakeApi(): FakeApi {
 		courses: [],
 		enrollments: new Map(),
 		attempts: new Map(),
+		dailyAttempts: new Map(),
 		awarded: new Map(),
 		oidcProvider: undefined,
 		nextOidcProblem: undefined,
@@ -106,7 +110,7 @@ export function problem(
 	});
 }
 
-function passes(attempt: QuizAttempt): boolean {
+function passes(attempt: QuizAttempt | DailyQuizAttempt): boolean {
 	return attempt.score * 5 >= attempt.questionCount * 4;
 }
 
@@ -175,7 +179,11 @@ function enroll(fake: FakeApi, courseId: string, at: string): void {
 
 function streak(fake: FakeApi): Schemas["StreakResponse"] {
 	const days = [
-		...new Set([...fake.attempts.values()].map((a) => a.localDate)),
+		...new Set(
+			[...fake.attempts.values(), ...fake.dailyAttempts.values()].map(
+				(a) => a.localDate,
+			),
+		),
 	].sort();
 	let run = 0;
 	let last: string | null = null;
@@ -190,9 +198,42 @@ function streak(fake: FakeApi): Schemas["StreakResponse"] {
 	return { days: run, lastDate: last };
 }
 
+function dailyRewards(fake: FakeApi): Gamification["dailyQuizzes"] {
+	const latest = new Map<DailyQuizAttempt["category"], string>();
+	for (const { category, localDate, xp } of fake.dailyAttempts.values()) {
+		if (xp > 0 && localDate > (latest.get(category) ?? "")) {
+			latest.set(category, localDate);
+		}
+	}
+	return [...latest].map(([category, lastRewardedDate]) => ({
+		category,
+		lastRewardedDate,
+	}));
+}
+
+function recordDaily(fake: FakeApi, attempt: DailyQuizAttempt): void {
+	if (fake.dailyAttempts.has(attempt.id)) {
+		return;
+	}
+	const rewarded = [...fake.dailyAttempts.values()].some(
+		(a) =>
+			a.category === attempt.category &&
+			a.localDate === attempt.localDate &&
+			a.xp > 0,
+	);
+	fake.dailyAttempts.set(attempt.id, {
+		...attempt,
+		xp: passes(attempt) && !rewarded ? 10 : 0,
+	});
+}
+
 function gamification(fake: FakeApi): Gamification {
 	return {
-		xp: [...fake.attempts.values()].reduce((sum, a) => sum + a.xp, 0),
+		dailyQuizzes: dailyRewards(fake),
+		xp: [...fake.attempts.values(), ...fake.dailyAttempts.values()].reduce(
+			(sum, a) => sum + a.xp,
+			0,
+		),
 		streak: streak(fake),
 		badges: BADGE_ORDER.map((badge) => ({
 			badge,
@@ -466,6 +507,46 @@ export function handlers(fake: FakeApi) {
 				})),
 			};
 			return HttpResponse.json(response);
+		}),
+		http.get(
+			`${API}/users/me/daily-quizzes/:category`,
+			({ request, params }) => {
+				if (!guard(request)) {
+					return problem(401, "not_authenticated");
+				}
+				const { category } = params;
+				if (
+					category !== "literary" &&
+					category !== "darija" &&
+					category !== "islam"
+				) {
+					return problem(404, "not_found");
+				}
+				const body: DailyQuiz = {
+					category,
+					questions: fake.courses
+						.filter(
+							({ course }) => (course.variant ?? course.kind) === category,
+						)
+						.flatMap((pkg) => pkg.sections)
+						.filter((s) => passedAt(fake, s.id) !== null)
+						.flatMap((s) => s.questions)
+						.slice(0, 35),
+				};
+				return HttpResponse.json(body);
+			},
+		),
+		http.post(`${API}/users/me/daily-quiz-attempts`, async ({ request }) => {
+			if (!guard(request)) {
+				return problem(401, "not_authenticated");
+			}
+			const body =
+				(await request.json()) as Schemas["CreateDailyQuizAttemptsRequest"];
+			for (const attempt of body.attempts) {
+				recordDaily(fake, attempt);
+			}
+			award(fake, new Date().toISOString());
+			return new HttpResponse(null, { status: 204 });
 		}),
 		http.get(`${API}/courses`, ({ request }) => {
 			if (!guard(request)) {

@@ -75,6 +75,8 @@ export const fr = {
 		courseCount_one: "{{count}} cours",
 		courseCount_other: "{{count}} cours",
 		inProgressCount: "{{count}} en cours",
+		dailyQuiz: "Quiz du jour",
+		dailyQuizXp: "+{{xp}} XP",
 		notStarted: "Pas commencé",
 		done: "Fait",
 		passedOf: "{{passed}}/{{total}}",
@@ -150,6 +152,7 @@ export const fr = {
 			"Ton résultat n'a pas pu être enregistré. Tes réponses sont conservées.",
 		saveRetry: "Réessayer d'enregistrer",
 		context: "Quiz · {{course}}, section {{section}}",
+		dailyContext: "Quiz du jour · {{category}}",
 		prompt: {
 			audio_to_text: "Qu'entends-tu ?",
 			audio_to_text_letter: "Quelle lettre entends-tu ?",
@@ -190,6 +193,7 @@ export const fr = {
 		nextSection: "Section suivante",
 		retry: "Réessayer",
 		backToCourse: "Retour au cours",
+		backToCategory: "Retour aux cours",
 	},
 	profile: {
 		streakCaption: "jours de suite",

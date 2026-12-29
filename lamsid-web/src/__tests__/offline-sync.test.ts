@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { OfflineError } from "@/api/client";
-import type { PendingAttempt } from "@/learning/progress";
+import type { PendingSectionAttempt } from "@/learning/progress";
 import {
 	BATCH_SIZE,
 	enqueueAttempt,
@@ -12,7 +12,11 @@ import { alphabetCourse } from "@/test/fixtures";
 import { publish, signedIn } from "@/test/render";
 import { fakeApi, server } from "@/test/server";
 
-function attempt(sectionId: string, minute: number, score = 5): PendingAttempt {
+function attempt(
+	sectionId: string,
+	minute: number,
+	score = 5,
+): PendingSectionAttempt {
 	return {
 		courseId: "course",
 		attempt: {
