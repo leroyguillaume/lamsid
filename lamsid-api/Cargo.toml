@@ -15,16 +15,16 @@ base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["serde", "std"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 getrandom = "0.4.4"
-lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "pool", "hostname", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
+lettre = { version = "0.11.27", default-features = false, features = ["builder", "smtp-transport", "pool", "hostname", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 object_store = { version = "0.14.3", default-features = false, features = ["aws"] }
-openidconnect = { version = "4.1.0", default-features = false, features = ["accept-string-booleans"] }
+openidconnect = { version = "4.1.1", default-features = false, features = ["accept-string-booleans"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "macros", "migrate", "runtime-tokio", "tls-rustls-aws-lc-rs-native-roots", "uuid", "chrono"] }
-tokio = { version = "1.55.0", features = ["full"] }
+tokio = { version = "1.55.1", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
