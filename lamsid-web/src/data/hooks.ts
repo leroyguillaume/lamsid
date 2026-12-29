@@ -39,7 +39,7 @@ export interface CatalogueView {
 	learner: LearnerState;
 	/** The sections passed, pending attempts included. */
 	passed: ReadonlySet<string>;
-	/** The enrolled courses, then the published ones left to start. */
+	/** In the order the admins gave them. */
 	courses: CatalogueCourse[];
 }
 
@@ -48,31 +48,27 @@ export function useCatalogue() {
 	const { syncCount, pendingCount } = useOffline();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a sync or a queued attempt changes the learner's state.
 	const load = useCallback(async (): Promise<CatalogueView> => {
-		const [published, learner] = await Promise.all([
+		const [courses, learner] = await Promise.all([
 			loadCourses(),
 			loadLearnerState(),
 		]);
 		const passed = passedSections(learner.enrollments, learner.pending);
-		const enrolled = new Set(learner.enrollments.map((e) => e.course.id));
+		const enrollments = new Map(
+			learner.enrollments.map((e) => [e.course.id, e]),
+		);
 		return {
 			learner,
 			passed,
-			courses: [
-				...learner.enrollments.map((enrollment) => ({
-					course: enrollment.course,
-					category: courseCategory(enrollment.course),
+			courses: courses.map((course) => {
+				const enrollment = enrollments.get(course.id);
+				return {
+					course,
+					category: courseCategory(course),
 					enrollment,
-					completed: isCourseCompleted(enrollment, passed),
-				})),
-				...published
-					.filter((course) => !enrolled.has(course.id))
-					.map((course) => ({
-						course,
-						category: courseCategory(course),
-						enrollment: undefined,
-						completed: false,
-					})),
-			],
+					completed:
+						enrollment !== undefined && isCourseCompleted(enrollment, passed),
+				};
+			}),
 		};
 	}, [syncCount, pendingCount]);
 	return useResource(load);

@@ -108,6 +108,28 @@ describe("category", () => {
 		).toHaveAttribute("href", `/courses/${fresh.course.id}`);
 	});
 
+	it("keeps the courses in progress in the order of the catalogue", async () => {
+		const fake = fakeApi();
+		signedIn(fake);
+		const first = titled(alphabetCourse(), "Les voyelles");
+		const second = titled(alphabetCourse(), "Les chiffres");
+		publish(fake, first, second);
+		fake.enrollments.set(first.course.id, enrolled());
+		fake.enrollments.set(second.course.id, enrolled());
+
+		renderApp("/categories/literary");
+
+		await screen.findByRole("heading", {
+			level: 2,
+			name: fr.catalogue.inProgress,
+		});
+		expect(
+			group(fr.catalogue.inProgress)
+				.getAllByRole("link")
+				.map((link) => link.getAttribute("href")),
+		).toEqual([`/courses/${first.course.id}`, `/courses/${second.course.id}`]);
+	});
+
 	it("leaves out the courses of the others", async () => {
 		const fake = fakeApi();
 		signedIn(fake);
