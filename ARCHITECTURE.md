@@ -212,8 +212,8 @@ erDiagram
 
 - **A course** is `arabic`, with a `variant` (`literary` or `darija`), or `islam`, without one.
   It is a `draft` or `published`; users see published courses only. There is no review step.
-  The courses have one order, drafts and kinds together, which admins set and the catalogue
-  follows; a new course comes last.
+  The courses have one order, drafts and kinds together, which admins set one category at a time
+  and the catalogue follows; a new course comes last.
   Deleting a course deletes its content, its audios and its enrollments, progress included; the
   XP and the badges earned in it stay with their users.
 - **A section** holds lessons then a quiz; **a lesson** is a page of **elements**, each of one
