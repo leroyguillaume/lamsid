@@ -27,6 +27,7 @@ beforeEach(() => {
 	) {
 		this.dispatchEvent(new Event("pause"));
 	});
+	vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
 });
 
 afterEach(async () => {
