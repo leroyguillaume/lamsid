@@ -33,12 +33,12 @@ repos:
         exclude: ^charts/[^/]+/templates/
 
   - repo: https://github.com/hadolint/hadolint
-    rev: 6e05d22701e9743bc9985653616019c703ab2524  # frozen: v2.19.0
+    rev: 9d75f797d356d495aa12dc0d4d0afc03f418d57b  # frozen: v2.20.0
     hooks:
       - id: hadolint
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    rev: a8821fe59d8acea05adef9c37bbe982230518200  # frozen: v1.34.0
     hooks:
       - id: zizmor
         args:
