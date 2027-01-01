@@ -8,7 +8,7 @@ repository.workspace = true
 
 [dependencies]
 aide = { version = "0.16.0-alpha.4", features = ["axum", "axum-json", "axum-multipart", "axum-query", "macros"] }
-anyhow = "1.0.105"
+anyhow = "1.0.106"
 argon2 = "0.6.0"
 axum = "0.8.9"
 base64 = "0.23.1"
@@ -21,7 +21,7 @@ openidconnect = { version = "4.1.1", default-features = false, features = ["acce
 reqwest = { version = "0.13.6", default-features = false, features = ["rustls"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = "1.0.158"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "macros", "migrate", "runtime-tokio", "tls-rustls-aws-lc-rs-native-roots", "uuid", "chrono"] }
 tokio = { version = "1.55.1", features = ["full"] }
@@ -29,7 +29,7 @@ tower-http = { version = "0.7.1", features = ["trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
 url = "2.5.9"
-uuid = { version = "1.30.0", features = ["serde", "v7"] }
+uuid = { version = "1.30.1", features = ["serde", "v7"] }
 validator = { version = "0.21.0", features = ["derive"] }
 
 [dev-dependencies]
